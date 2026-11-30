@@ -572,8 +572,8 @@ $('exRow').addEventListener('click',e=>{const d=e.target.closest('.dt');if(d&&d.
 /* ───── 4. 사진 색 맞추기 ─────
    찍은 사진에서 몇 곳을 누르고, 실물 기준(실물 사진·회색 카드·색 직접)에서 같은 곳의 색을 정하면
    빨강·초록·파랑 세기를 계산해 맞춥니다. 원본은 그대로 두고 고친 사진을 따로 만듭니다. */
-const C={file:null,key:'',mode:'ref',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{t:0,m:0,b:0,s:0,h:0,l:0},gain:[1,1,1],haze:[0,0,0]};
-const SL=[['t','색온도 (노랑 ↔ 파랑)'],['m','초록 ↔ 자주'],['b','밝기'],['s','채도 (색 진하기)'],['h','빛번짐 줄이기 (뿌옇게 뜬 느낌)',0,100],['l','반사광·밝은 부분 (− 누르기 / + 살리기)']];
+const C={file:null,key:'',mode:'ref',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{a:100,t:0,m:0,b:0,s:0,h:0,l:0},gain:[1,1,1],haze:[0,0,0]};
+const SL=[['a','실물 기준 반영 세기 (0 = 반영 안 함)',0,100,100],['t','색온도 (노랑 ↔ 파랑)',-100,100],['m','초록 ↔ 자주',-100,100],['b','밝기'],['s','채도 (색 진하기)'],['h','빛번짐 줄이기 (뿌옇게 뜬 느낌)',0,100],['l','반사광·밝은 부분 (− 누르기 / + 살리기)']];
 /* 빛번짐: 사진 전체에 깔린 뿌연 빛(가장 어두운 곳의 밝기)을 빼고, 반사광: 밝은 부분만 따로 누름 */
 let HL=null;function mkHL(){const k=C.sl.l/50;if(!k){HL=null;return;}HL=new Uint8ClampedArray(256);for(let i=0;i<256;i++){const x=i/255,w=x<=0.55?0:Math.pow((x-0.55)/0.45,1.5);HL[i]=Math.round(255*(k<0?x+k*0.45*w*(x-0.35):x+k*0.25*w*(1-x)));}}
 function estHaze(){ /* 원본에서 가장 어두운 0.5% 밝기 = 뿌연 빛의 양 */
@@ -609,7 +609,9 @@ function target(p){if(C.mode==='gray'){const m=(p.s[0]+p.s[1]+p.s[2])/3;return [
 function solve(){ /* 점마다 (찍은 색 → 기준 색)을 가장 잘 맞추는 세 색 배율 (선형 빛 세기 기준) */
  const ps=C.pts.filter(p=>target(p));if(!ps.length){C.gain=[1,1,1];return;}
  C.gain=[0,1,2].map(c=>{let a=0,b=0;ps.forEach(p=>{const s=LIN[Math.round(p.s[c])],t=LIN[Math.round(target(p)[c])];a+=s*t;b+=s*s;});return b>0?Math.min(4,Math.max(0.25,a/b)):1;});}
-function mults(){const {t,m,b}=C.sl,e=Math.pow(2,b/50);return [C.gain[0]*(1+t/200)*e,C.gain[1]*(1-m/200)*e,C.gain[2]*(1-t/200)*e];}
+/* 실물 기준 배율(gain)을 세기(a)만큼만 쓰고, 색온도·초록↔자주는 ±1단계(2배)까지 크게 움직이도록 */
+function mults(){const {a,t,m,b}=C.sl,k=a/100,e=Math.pow(2,b/50),g=C.gain.map(v=>Math.pow(v,k));
+ return [g[0]*Math.pow(2,t/100)*e,g[1]*Math.pow(2,-m/100)*e,g[2]*Math.pow(2,-t/100)*e];}
 function hazeK(){const [kr,kg,kb]=mults(),k=C.sl.h/100*0.95,h=[C.haze[0]*kr*k,C.haze[1]*kg*k,C.haze[2]*kb*k];return {hz:k>0,h,s:h.map(v=>1/Math.max(0.2,1-v))};}
 function applyTo(src,dst){ /* src·dst: ImageData */
  const [kr,kg,kb]=mults(),sat=1+C.sl.s/100,a=src.data,o=dst.data;
@@ -668,10 +670,14 @@ $('cRefBox').addEventListener('click',e=>{if(!C.ref||!C.wait)return;const [x,y]=
 $('cPts').addEventListener('click',e=>{const d=e.target.dataset.del;if(d==null)return;const p=C.pts[+d];if(C.wait===p)C.wait=null;C.pts.splice(+d,1);solve();render();});
 $('cMode').addEventListener('click',e=>{const m=e.target.dataset.m;if(!m||m===C.mode)return;C.mode=m;C.pts=[];C.wait=null;drawMode();drawRef();});
 $('cSplit').addEventListener('input',split);
-$('cSl').innerHTML=SL.map(([k,n,lo=-50,hi=50])=>`${k==='h'?'<div class="ch" style="margin-top:14px;font-weight:700;color:var(--ink)">빛번짐·반사광</div>':''}<div class="sl"><div><span>${n}</span><b id="cV_${k}">0</b></div><input type="range" min="${lo}" max="${hi}" value="0" data-k="${k}"></div>`).join('')
+$('cSl').innerHTML=SL.map(([k,n,lo=-50,hi=50,df=0])=>`${k==='h'?'<div class="ch" style="margin-top:14px;font-weight:700;color:var(--ink)">빛번짐·반사광</div>':''}<div class="sl"><div><span>${n}</span><b id="cV_${k}">${df}</b></div><input type="range" min="${lo}" max="${hi}" value="${df}" data-k="${k}" data-df="${df}"></div>${k==='m'?'<div class="rw"><button type="button" id="cNoGreen">초록기 자동 빼기</button></div><div class="ch">실물 사진이 형광등·LED 아래에서 찍혀 초록빛이 섞였을 때 누르세요.</div>':''}`).join('')
  +'<div class="rw"><button type="button" id="cAutoH">빛번짐 자동으로 줄이기</button></div><div class="ch">사진이 뿌옇게 떠 보이면 "빛번짐 줄이기"를 올리고, 의자 표면의 반사가 하얗게 날아가 보이면 "반사광"을 − 쪽으로 내리세요.</div>';
 $('cAutoH').onclick=()=>{const m=Math.max(...C.haze);const v=m<0.004?0:Math.min(100,Math.round(m/0.03*60));C.sl.h=v;const el=document.querySelector('#cSl input[data-k=h]');el.value=v;$('cV_h').textContent=v;render();toast(v?`빛번짐 ${v}으로 맞췄습니다`:'빛번짐이 거의 없는 사진입니다');};
-$('cSl').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;C.sl[k]=+e.target.value;$('cV_'+k).textContent=(C.sl[k]>0?'+':'')+C.sl[k];render();});
+$('cSl').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;C.sl[k]=+e.target.value;$('cV_'+k).textContent=(k!=='a'&&C.sl[k]>0?'+':'')+C.sl[k];render();});
+function setSl(k,v){C.sl[k]=v;const el=document.querySelector(`#cSl input[data-k="${k}"]`);el.value=v;$('cV_'+k).textContent=(k!=='a'&&v>0?'+':'')+v;}
+/* 초록기 빼기: 지금 결과에서 초록 배율이 빨강·파랑 평균보다 큰 만큼 자주 쪽으로 되돌림 */
+$('cNoGreen').onclick=()=>{setSl('m',0);const [r,g,b]=mults(),x=Math.log2(g/Math.sqrt(r*b))*100;const v=Math.max(-100,Math.min(100,Math.round(x)));
+ setSl('m',v);render();toast(v>0?`초록기를 ${v}만큼 뺐습니다`:'초록기가 거의 없습니다');};
 async function fullFix(f){ /* 원본 크기 그대로 고쳐서 JPEG로 (폰 메모리 한도 1,600만 화소) */
  const b=await createImageBitmap(f);const sc=Math.min(1,Math.sqrt(16e6/(b.width*b.height)));
  const cv=document.createElement('canvas');cv.width=Math.round(b.width*sc);cv.height=Math.round(b.height*sc);const ctx=cv.getContext('2d');ctx.drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();
@@ -687,7 +693,7 @@ $('cApply').onclick=async()=>{if(!C.file)return;const all=document.querySelector
  refreshThumbs();$('cMsg').textContent=`✅ ${L.length}장 색을 맞췄습니다. 저장할 때 "_색보정" 이름으로 함께 올라갑니다.`;};
 $('cUndo').onclick=()=>{const all=document.querySelector('input[name=cTo]:checked').value==='all';
  (all?photoList():photoList().filter(o=>o.key===C.key)).forEach(o=>{if(o.f)CORR.delete(o.f);});
- C.pts=[];C.wait=null;C.sl={t:0,m:0,b:0,s:0,h:0,l:0};document.querySelectorAll('#cSl input').forEach(i=>{i.value=0;$('cV_'+i.dataset.k).textContent='0';});solve();render();refreshThumbs();$('cMsg').textContent='원래 사진으로 되돌렸습니다.';};
+ C.pts=[];C.wait=null;C.sl={a:100,t:0,m:0,b:0,s:0,h:0,l:0};document.querySelectorAll('#cSl input').forEach(i=>{i.value=i.dataset.df;$('cV_'+i.dataset.k).textContent=i.dataset.df;});solve();render();refreshThumbs();$('cMsg').textContent='원래 사진으로 되돌렸습니다.';};
 function refreshThumbs(){
  drawSel();
  DIRS.forEach(([nm],i)=>{const t=TILES[i];let f=shots[nm];
@@ -717,10 +723,10 @@ $('reload').onclick=async()=>{
 
 /* 지금 사진이 실제로 바뀌었는지 크게 알려 줌 */
 function showState(nOk){
- const changed=C.gain.some(g=>Math.abs(g-1)>0.005)||Object.values(C.sl).some(v=>v!==0),st=$('cState');
+ const changed=(C.sl.a>0&&C.gain.some(g=>Math.abs(g-1)>0.005))||Object.entries(C.sl).some(([k,v])=>k!=='a'&&v!==0),st=$('cState');
  $('cAftLb').textContent=changed?'고친 후':'고친 후 (아직 같음)';
  if(changed){st.style.background='#e6f4ea';st.style.color='#1e6b3a';
-  const k=C.gain,warm=((k[2]/k[0])-1)*100;
+  const k=mults(),warm=((k[2]/k[0])-1)*100;
   st.textContent=`✅ 색을 고쳤습니다${nOk?` (누른 곳 ${nOk}군데 기준)`:''}. ${Math.abs(warm)>=1?(warm>0?'노란기를 '+Math.round(warm)+'% 줄임. ':'푸른기를 '+Math.round(-warm)+'% 줄임. '):''}가운데 선을 움직여 비교하세요.`;}
  else{st.style.background='#fdecea';st.style.color='#b3261e';
   st.textContent=C.mode==='ref'?(!C.ref?'⚠ 아직 바뀐 것이 없습니다. 먼저 위 "실물 사진 찍기 / 고르기"로 실물 사진을 넣어 주세요.':C.wait?'⚠ 아래 실물 사진에서 같은 곳을 눌러야 색이 바뀝니다.':'⚠ 아직 바뀐 것이 없습니다. 이 사진에서 한 곳을 누르고, 아래 실물 사진에서 같은 곳을 누르세요.')
