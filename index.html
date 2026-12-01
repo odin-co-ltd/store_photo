@@ -136,6 +136,11 @@ input[type=text]{width:100%;font-size:20px;padding:12px;border:2px solid var(--l
 .dt .cb{position:absolute;left:6px;top:6px;font-size:11px;background:#6a3fb5;color:#fff;border-radius:6px;padding:1px 5px}
 #ced{position:fixed;inset:0;z-index:200;background:var(--bg);overflow:auto;-webkit-overflow-scrolling:touch}
 #ced[hidden],#szd[hidden]{display:none}
+.xmpb{margin-top:8px;border:2px solid #c8b6e8;border-radius:12px;padding:10px;background:var(--card)}
+.xmpb select{width:100%;font-size:16px;padding:8px;margin-top:8px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.xnum{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:8px}
+.xnum label{display:flex;flex-direction:column;font-size:13px;font-weight:700;gap:4px}
+.xnum input{width:100%;box-sizing:border-box;font-size:17px;padding:8px 4px;border-radius:8px;border:2px solid var(--line);text-align:center}
 details.cfold{margin-top:10px;border:2px solid var(--line);border-radius:12px;padding:4px 10px 10px;background:var(--card)}
 details.cfold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px}
 details.cfold>summary::-webkit-details-marker{display:none}
@@ -291,6 +296,13 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
  <div class="de" id="cDe" hidden></div>
  <div class="rw"><button type="button" id="cFold">✔ 색 지정 끝 · 위 칸 접기</button></div>
  <div class="cs">4. 손으로 조금 더 맞추기</div>
+ <div class="xmpb">
+  <div style="font-weight:800;font-size:16px">XMP 보정값 (스파이더체커)</div>
+  <div class="rw"><button type="button" id="xPick">📂 XMP 파일 고르기</button><button type="button" id="xOff" hidden>XMP 빼기</button><input type="file" id="xIn" accept=".xmp,.XMP,application/rdf+xml,text/xml,application/xml" hidden></div>
+  <select id="xLib" hidden></select>
+  <div class="ch" id="xInfo">상품마다 만든 XMP 파일을 고르면 안의 보정값을 읽어 아래 숫자와 막대에 넣습니다. 한 번 쓴 XMP는 이 폰에 기억되고, 같은 상품 이름이면 다음에 자동으로 골라집니다.</div>
+  <div class="xnum"><label>온도<input type="number" id="xT" data-k="t" inputmode="numeric"></label><label>색조<input type="number" id="xM" data-k="m" inputmode="numeric"></label><label>노출 EV<input type="number" id="xE" data-k="b" step="0.1" inputmode="decimal"></label><label>검정계열<input type="number" id="xK" data-k="k" inputmode="numeric"></label></div>
+ </div>
  <div id="cSl"></div>
  <div class="cs">5. 적용</div>
  <div class="rw"><label><input type="radio" name="cTo" value="one" checked> 이 사진만</label><label><input type="radio" name="cTo" value="all"> 2·3번 사진 모두</label></div>
@@ -601,8 +613,8 @@ $('exRow').addEventListener('click',e=>{const d=e.target.closest('.dt');if(d&&d.
 /* ───── 4. 사진 색 맞추기 ─────
    찍은 사진에서 몇 곳을 누르고, 실물 기준(실물 사진·회색 카드·색 직접)에서 같은 곳의 색을 정하면
    빨강·초록·파랑 세기를 계산해 맞춥니다. 원본은 그대로 두고 고친 사진을 따로 만듭니다. */
-const C={file:null,key:'',mode:'ref',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{a:100,t:0,m:0,b:0,s:0},gain:[1,1,1],gl:false};
-const SL=[['a','실물 기준 반영 세기 (0 = 반영 안 함)',0,100,100],['t','색온도 (노랑 ↔ 파랑)',-100,100],['m','초록 ↔ 자주',-100,100],['b','밝기'],['s','채도 (색 진하기)']];
+const C={file:null,key:'',mode:'ref',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{a:100,t:0,m:0,b:0,k:0,s:0},gain:[1,1,1],gl:false,hsl:null,xmp:null};
+const SL=[['a','실물 기준 반영 세기 (0 = 반영 안 함)',0,100,100],['t','색온도 (노랑 ↔ 파랑)',-100,100],['m','초록 ↔ 자주',-100,100],['b','밝기 (노출)',-100,100],['k','검정계열 (어두운 부분)',-100,100],['s','채도 (색 진하기)']];
 /* 반사광 없애기: 색감(색 비율)은 그대로 두고, 주변 나무보다 확실히 밝은 반사 부분만 밝기를 낮춤.
    방석처럼 어둡고 색이 없는 곳과 투명 배경은 건드리지 않음. 넓게 번진 반사도 판 전체 밝기에 맞춰 고르게 낮춤. */
 function boxBlur(a,w,h,r){const t=new Float32Array(a.length);for(let pass=0;pass<3;pass++){
@@ -664,10 +676,18 @@ function solve(){ /* 점마다 (찍은 색 → 기준 색)을 가장 잘 맞추�
 function mults(){const {a,t,m,b}=C.sl,k=a/100,e=Math.pow(2,b/50),g=C.gain.map(v=>Math.pow(v,k));
  return [g[0]*Math.pow(2,t/100)*e,g[1]*Math.pow(2,-m/100)*e,g[2]*Math.pow(2,-t/100)*e];}
 function applyTo(src,dst){ /* src·dst: ImageData */
- const [kr,kg,kb]=mults(),sat=1+C.sl.s/100,a=src.data,o=dst.data;
+ const [kr,kg,kb]=mults(),sat=1+C.sl.s/100,a=src.data,o=dst.data,BK=mkBK(),HS=mkHS();
  for(let i=0;i<a.length;i+=4){let r=LIN[a[i]]*kr,g=LIN[a[i+1]]*kg,b=LIN[a[i+2]]*kb;
   if(sat!==1){const l=0.2126*r+0.7152*g+0.0722*b;r=l+(r-l)*sat;g=l+(g-l)*sat;b=l+(b-l)*sat;}
-  o[i]=toG(r);o[i+1]=toG(g);o[i+2]=toG(b);o[i+3]=a[i+3];}}
+  let R=toG(r),G=toG(g),B=toG(b);
+  if(BK){R=BK[R];G=BK[G];B=BK[B];}
+  if(HS){const mx=Math.max(R,G,B),mn=Math.min(R,G,B),dl=mx-mn;
+   if(dl>3){let h=mx===R?((G-B)/dl)%6:mx===G?(B-R)/dl+2:(R-G)/dl+4;h=Math.round((h*60+360)%360)%360;
+    const sv=dl/mx,wt=Math.min(1,sv*3),e=HS[h],nh=(h+e[0]*wt+360)%360,ns=Math.min(1,Math.max(0,sv*(1+(e[1]-1)*wt))),nv=Math.min(255,Math.max(0,mx*(1+e[2]*wt)));
+    const c=nv*ns,x=c*(1-Math.abs((nh/60)%2-1)),m0=nv-c,q=Math.floor(nh/60)%6;let rr,gg,bb;
+    if(q===0){rr=c;gg=x;bb=0;}else if(q===1){rr=x;gg=c;bb=0;}else if(q===2){rr=0;gg=c;bb=x;}else if(q===3){rr=0;gg=x;bb=c;}else if(q===4){rr=x;gg=0;bb=c;}else{rr=c;gg=0;bb=x;}
+    R=rr+m0;G=gg+m0;B=bb+m0;}}
+  o[i]=R;o[i+1]=G;o[i+2]=B;o[i+3]=a[i+3];}}
 function fixColor(c){const one=new ImageData(new Uint8ClampedArray([Math.round(c[0]),Math.round(c[1]),Math.round(c[2]),255]),1,1),o=new ImageData(1,1);applyTo(one,o);return [o.data[0],o.data[1],o.data[2]];}
 let SRC=null,RAF=0;
 function render(){cancelAnimationFrame(RAF);RAF=requestAnimationFrame(()=>{if(!C.bef)return;
@@ -722,8 +742,8 @@ $('cSl').innerHTML=SL.map(([k,n,lo=-50,hi=50,df=0])=>`<div class="sl"><div><span
  +'<div class="ch" style="margin-top:14px;font-weight:700;color:var(--ink)">반사광</div><div class="rw"><button type="button" id="cAutoH">반사광 없애기</button></div><div class="ch">의자 표면에 하얗게 번진 반사만 낮춥니다. 색은 바뀌지 않습니다. 한 번 더 누르면 꺼집니다.</div>';
 function drawGl(){const b=$('cAutoH');b.textContent=C.gl?'✓ 반사광 없애기 (켜짐)':'반사광 없애기';b.classList.toggle('on',C.gl);}
 $('cAutoH').onclick=()=>{C.gl=!C.gl;drawGl();render();toast(C.gl?'반사광을 줄였습니다':'반사광 없애기를 껐습니다');};
-$('cSl').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;C.sl[k]=+e.target.value;$('cV_'+k).textContent=(k!=='a'&&C.sl[k]>0?'+':'')+C.sl[k];render();});
-function setSl(k,v){C.sl[k]=v;const el=document.querySelector(`#cSl input[data-k="${k}"]`);el.value=v;$('cV_'+k).textContent=(k!=='a'&&v>0?'+':'')+v;}
+$('cSl').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;C.sl[k]=+e.target.value;syncNum();$('cV_'+k).textContent=(k!=='a'&&C.sl[k]>0?'+':'')+C.sl[k];render();});
+function setSl(k,v){C.sl[k]=v;const el=document.querySelector(`#cSl input[data-k="${k}"]`);el.value=v;$('cV_'+k).textContent=(k!=='a'&&v>0?'+':'')+v;syncNum();}
 /* 초록기 빼기: 지금 결과에서 초록 배율이 빨강·파랑 평균보다 큰 만큼 자주 쪽으로 되돌림 */
 $('cNoGreen').onclick=()=>{setSl('m',0);const [r,g,b]=mults(),x=Math.log2(g/Math.sqrt(r*b))*100;const v=Math.max(-100,Math.min(100,Math.round(x)));
  setSl('m',v);render();toast(v>0?`초록기를 ${v}만큼 뺐습니다`:'초록기가 거의 없습니다');};
@@ -742,7 +762,7 @@ $('cApply').onclick=async()=>{if(!C.file)return;const all=document.querySelector
  refreshThumbs();$('cMsg').textContent=`✅ ${L.length}장 색을 맞췄습니다. 저장할 때 "_색보정" 이름으로 함께 올라갑니다.`;};
 $('cUndo').onclick=()=>{const all=document.querySelector('input[name=cTo]:checked').value==='all';
  (all?photoList():photoList().filter(o=>o.key===C.key)).forEach(o=>{if(o.f)CORR.delete(o.f);});
- C.pts=[];C.wait=null;C.sl={a:100,t:0,m:0,b:0,s:0};C.gl=false;drawGl();document.querySelectorAll('#cSl input').forEach(i=>{i.value=i.dataset.df;$('cV_'+i.dataset.k).textContent=i.dataset.df;});solve();render();refreshThumbs();$('cMsg').textContent='원래 사진으로 되돌렸습니다.';};
+ C.pts=[];C.wait=null;C.sl={a:100,t:0,m:0,b:0,k:0,s:0};C.gl=false;C.hsl=null;C.xmp=null;drawXmp();drawGl();document.querySelectorAll('#cSl input').forEach(i=>{i.value=i.dataset.df;$('cV_'+i.dataset.k).textContent=i.dataset.df;});syncNum();solve();render();refreshThumbs();$('cMsg').textContent='원래 사진으로 되돌렸습니다.';};
 function refreshThumbs(){
  drawSel();drawRaw();
  DIRS.forEach(([nm],i)=>{const t=TILES[i];let f=shots[nm];
@@ -754,7 +774,7 @@ function refreshThumbs(){
   t.querySelector('.pic').innerHTML=`<img class="th" src="${u}" alt="">`;const cb=t.querySelector('.cb');if(cb)cb.remove();if(edited(f))t.insertAdjacentHTML('beforeend',`<span class="cb">${badge(f)}</span>`);});
  drawDet();drawPick();upd(!/^[✅❌⏳]/.test($('msg').textContent));
  const n=[...Object.values(shots),...extras].filter(f=>CORR.has(f)).length+driveCorr().length;$('ccInfo').textContent=n?`색을 맞춘 사진 ${n}장 (저장할 때 원본과 "_색보정" 사진을 함께 올립니다)`:'2번·3번 사진(새로 찍은 사진·드라이브 사진)의 색이 실물과 다를 때, 실물 사진이나 회색 카드를 기준으로 색을 맞춥니다.';}
-$('ccOpen').onclick=()=>{const L=photoList();if(!L.length){toast('2번·3번에 사진이 없습니다. 사진을 찍거나 [폴더 선택창]에서 상품 폴더를 열어 주세요');return;}
+$('ccOpen').onclick=()=>{xAuto();syncNum();const L=photoList();if(!L.length){toast('2번·3번에 사진이 없습니다. 사진을 찍거나 [폴더 선택창]에서 상품 폴더를 열어 주세요');return;}
  $('ced').hidden=false;document.body.style.overflow='hidden';drawMode();drawRef();if(!L.find(o=>o.key===C.key)){C.pts=[];C.wait=null;pickPhoto(L[0].key);}else{drawPick();render();}};
 $('cClose').onclick=()=>{$('ced').hidden=true;document.body.style.overflow='';};
 $('cPick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pickPhoto(b.dataset.k);});
@@ -772,7 +792,7 @@ $('reload').onclick=async()=>{
 
 /* 지금 사진이 실제로 바뀌었는지 크게 알려 줌 */
 function showState(nOk){
- const changed=(C.sl.a>0&&C.gain.some(g=>Math.abs(g-1)>0.005))||Object.entries(C.sl).some(([k,v])=>k!=='a'&&v!==0),st=$('cState');
+ const changed=(C.sl.a>0&&C.gain.some(g=>Math.abs(g-1)>0.005))||Object.entries(C.sl).some(([k,v])=>k!=='a'&&v!==0)||!!C.hsl,st=$('cState');
  $('cAftLb').textContent=changed?'고친 후':'고친 후 (아직 같음)';
  if(changed){st.style.background='#e6f4ea';st.style.color='#1e6b3a';
   const k=mults(),warm=((k[2]/k[0])-1)*100;
@@ -901,6 +921,48 @@ $('bulkIn').addEventListener('change',async()=>{const all=[...$('bulkIn').files]
  if(btn)btn.disabled=false;
  $('bulkMsg').textContent=`${ok?`✅ ${ok}개를 「${c.name}」 폴더에 올렸습니다.`:''}${renamed?` (같은 이름이 있어 ${renamed}개는 _2 등을 붙여 저장)`:''}${big.length?` ⚠ 36MB 넘어서 뺀 파일: ${big.map(f=>f.name).join(', ')}`:''}${bad.length?` ❌ 실패: ${bad.join(' / ')}`:''}`;
  if(ok)check({folderId:c.id});});
+/* ───── XMP 보정값 (스파이더체커 · 라이트룸 프리셋) ─────
+   XMP 안의 crs 값을 읽어 온도·색조·노출·검정계열은 막대로, 8색 색상·채도·밝기와 기본색 보정은 HS 표로 바꿔 적용합니다.
+   어도비와 계산 방식이 달라 비슷한 결과(근사값)입니다. */
+const XK='camXmpLib',HUES=[0,30,60,120,180,240,270,300],XN=['Red','Orange','Yellow','Green','Aqua','Blue','Purple','Magenta'],XKO=['빨강','주황','노랑','초록','아쿠아','파랑','자주','마젠타'];
+let BKc=null,BKk=null,HSc=null,HSk=null;
+function mkBK(){const k=C.sl.k||0;if(!k)return null;if(BKk===k)return BKc;const t=new Uint8ClampedArray(256),f=k/100*0.12;
+ for(let i=0;i<256;i++){const x=i/255,w=Math.pow(1-x,2);t[i]=Math.round(255*(f<0?Math.max(0,(x+f*w*1.6)):x+f*w));}BKk=k;BKc=t;return t;}
+function mkHS(){const h=C.hsl;if(!h)return null;const key=JSON.stringify(h);if(HSk===key)return HSc;const T=[];
+ for(let d=0;d<360;d++){let j=0;while(j<7&&!(d>=HUES[j]&&d<HUES[j+1]))j++;const a=HUES[j],b=j===7?360:HUES[j+1],w=(d-a)/(b-a),i1=j,i2=(j+1)%8;
+  const mix=arr=>arr[i1]*(1-w)+arr[i2]*w;T.push([mix(h.h)*0.3,1+mix(h.s)/100,mix(h.l)/100*0.5]);}
+ HSk=key;HSc=T;return T;}
+function xGet(txt,n){let m=txt.match(new RegExp('crs:'+n+'="([^"]*)"'))||txt.match(new RegExp('<crs:'+n+'>([^<]*)<'));return m?parseFloat(m[1]):null;}
+function xParse(txt){const v={};['Temperature','IncrementalTemperature','Tint','IncrementalTint','Exposure2012','Exposure','Blacks2012','Shadows','RedHue','RedSaturation','GreenHue','GreenSaturation','BlueHue','BlueSaturation'].forEach(n=>{const x=xGet(txt,n);if(x!=null&&!isNaN(x))v[n]=x;});
+ v.H=XN.map(n=>xGet(txt,'HueAdjustment'+n)||0);v.S=XN.map(n=>xGet(txt,'SaturationAdjustment'+n)||0);v.L=XN.map(n=>xGet(txt,'LuminanceAdjustment'+n)||0);return v;}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,Math.round(x)));
+function xToSl(v){ /* XMP 값 → 막대 값 (근사) */
+ const t=v.IncrementalTemperature!=null?v.IncrementalTemperature:(v.Temperature?Math.log2(v.Temperature/5500)*150:0);
+ const tn=v.IncrementalTint!=null?v.IncrementalTint:(v.Tint||0),ev=v.Exposure2012!=null?v.Exposure2012:(v.Exposure||0);
+ return {t:clamp(t,-100,100),m:clamp(tn*0.6,-100,100),b:clamp(ev*50,-100,100),k:clamp(v.Blacks2012||0,-100,100)};}
+function xToHsl(v){const h=v.H.slice(),s=v.S.slice(),l=v.L.slice();
+ h[0]+=(v.RedHue||0)*0.5;s[0]+=(v.RedSaturation||0)*0.5;h[3]+=(v.GreenHue||0)*0.5;s[3]+=(v.GreenSaturation||0)*0.5;h[5]+=(v.BlueHue||0)*0.5;s[5]+=(v.BlueSaturation||0)*0.5;
+ return [...h,...s,...l].some(x=>x)?{h,s,l}:null;}
+function xLib(){try{return JSON.parse(localStorage.getItem(XK)||'{"files":{},"prod":{}}');}catch(e){return {files:{},prod:{}};}}
+function xSave(lib){try{localStorage.setItem(XK,JSON.stringify(lib));}catch(e){}}
+function xApply(name,v,quiet){const q=xToSl(v);Object.entries(q).forEach(([k,x])=>setSl(k,x));C.hsl=xToHsl(v);C.xmp={name,v};
+ const lib=xLib();lib.files[name]=v;const pn=$('pname').value.trim();if(pn)lib.prod[pn]=name;xSave(lib);drawXmp();render();
+ if(!quiet)toast(`XMP "${name}" 보정값을 넣었습니다`);}
+function drawXmp(){const lib=xLib(),names=Object.keys(lib.files);
+ $('xLib').hidden=!names.length;$('xLib').innerHTML='<option value="">전에 쓴 XMP에서 고르기…</option>'+names.map(n=>`<option ${C.xmp&&C.xmp.name===n?'selected':''}>${esc(n)}</option>`).join('');
+ $('xOff').hidden=!C.xmp;
+ if(C.xmp){const v=C.xmp.v,q=xToSl(v),hs=C.hsl?XKO.filter((n,i)=>C.hsl.h[i]||C.hsl.s[i]||C.hsl.l[i]):[];
+  $('xInfo').textContent=`✅ 적용 중: ${C.xmp.name}  ·  읽은 값 → 온도 ${q.t}, 색조 ${q.m}, 노출 ${(q.b/50).toFixed(2)}EV, 검정 ${q.k}${hs.length?`  ·  색별 보정: ${hs.join('·')}`:'  ·  색별 보정 없음'}  (포토샵과 비슷한 근사값)`;}
+ else $('xInfo').textContent='상품마다 만든 XMP 파일을 고르면 안의 보정값을 읽어 아래 숫자와 막대에 넣습니다. 한 번 쓴 XMP는 이 폰에 기억되고, 같은 상품 이름이면 다음에 자동으로 골라집니다.';}
+function syncNum(){$('xT').value=C.sl.t;$('xM').value=C.sl.m;$('xE').value=(C.sl.b/50).toFixed(2);$('xK').value=C.sl.k;}
+function xAuto(){if(C.xmp)return drawXmp();const lib=xLib(),pn=$('pname').value.trim(),n=pn&&lib.prod[pn];if(n&&lib.files[n]){xApply(n,lib.files[n],true);toast(`이 상품에 전에 쓴 XMP "${n}"를 넣었습니다`);}else drawXmp();}
+$('xPick').onclick=()=>$('xIn').click();
+$('xIn').onchange=async()=>{const f=$('xIn').files[0];$('xIn').value='';if(!f)return;
+ const txt=await f.text();if(!/crs:|camera-raw-settings/i.test(txt)){toast('❌ 라이트룸·포토샵 보정값이 들어 있는 XMP가 아닙니다');return;}
+ xApply(f.name.replace(/\.xmp$/i,''),xParse(txt));};
+$('xLib').onchange=e=>{const n=e.target.value;if(!n)return;const v=xLib().files[n];if(v)xApply(n,v);};
+$('xOff').onclick=()=>{C.hsl=null;C.xmp=null;['t','m','b','k'].forEach(k=>setSl(k,0));drawXmp();render();toast('XMP 보정값을 뺐습니다');};
+document.querySelectorAll('.xnum input').forEach(inp=>inp.addEventListener('change',()=>{const k=inp.dataset.k,x=parseFloat(inp.value)||0;setSl(k,clamp(k==='b'?x*50:x,-100,100));render();}));
 </script>
 </body>
 </html>
