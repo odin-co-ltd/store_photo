@@ -120,6 +120,7 @@ input[type=text]{width:100%;font-size:20px;padding:12px;border:2px solid var(--l
 .fbtns{display:grid;gap:8px;margin-top:10px}
 .fbtns button{font-size:18px;font-weight:800;padding:12px;border-radius:12px;border:0;cursor:pointer}
 .fbtns .pinb{background:var(--ok);color:#fff}
+.fbtns .upb{background:#2e7d32;color:#fff}
 .fbtns .newb{background:var(--card);color:var(--blue);border:2px solid var(--blue)}
 .tr .pin{flex:none;font-size:13px;font-weight:800;color:#fff;background:var(--ok);border-radius:6px;padding:2px 6px}
 .mdl{position:fixed;inset:0;background:#0008;z-index:300;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -237,6 +238,8 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
   <div class="cres">폴더 이름을 누르면 안쪽 폴더가 펼쳐지고, 그 폴더의 사진을 위 2번·3번 칸에 보여 줍니다. 새로 찍은 사진은 파랗게 고른 폴더 안에 상품 이름 폴더를 만들어 저장합니다.</div>
   <div id="fb" class="tree"></div>
   <div class="fbtns" id="fbtns"></div>
+  <input type="file" id="bulkIn" multiple hidden>
+  <div class="msg" id="bulkMsg"></div>
   <div id="fOut"></div>
   <details class="byurl"><summary>폴더 주소로 확인하기</summary>
    <input id="fUrl" type="text" value="https://drive.google.com/drive/u/0/folders/1LVTdCj3k7PzJzHIDgmgN9fy4Zy9lMCnJ" placeholder="https://drive.google.com/drive/folders/...">
@@ -420,7 +423,8 @@ function showWhere(){
 function drawFolderBtns(){
  const box=$('fbtns');if(!box)return;const c=curFolder(),n=$('pname').value.trim();
  const pinned=TARGET&&TARGET.id===c.id;
- box.innerHTML=`<button class="newb" id="newHere" type="button">＋ 「${esc(c.name)}」 안에 새 상품 폴더 만들기${n&&n!==c.name?' ('+esc(n)+')':''}</button>`;
+ box.innerHTML=`<button class="upb" id="bulkHere" type="button">📤 「${esc(c.name)}」 폴더에 파일 한꺼번에 올리기</button><button class="newb" id="newHere" type="button">＋ 「${esc(c.name)}」 안에 새 상품 폴더 만들기${n&&n!==c.name?' ('+esc(n)+')':''}</button>`;
+  $('bulkHere').onclick=()=>{if(!PIN){toast('사용 비밀번호를 먼저 넣어 주세요');return;}BULK_TO=c;$('bulkIn').click();};
   $('newHere').onclick=async()=>{
   const name=$('pname').value.trim();
   if(!name||name===c.name){$('pname').focus();toast('맨 위 상품 이름 칸에 새 상품 이름을 적어 주세요');return;}
@@ -880,6 +884,23 @@ $('rawIn').addEventListener('change',e=>{const f=$('rawIn').files[0];$('rawIn').
  if(f.size>RAW_MAX){toast(`❌ ${(f.size/1048576).toFixed(0)}MB — 36MB가 넘는 RAW는 올릴 수 없습니다 (프로 모드 12MP RAW로 찍어 주세요)`);return;}
  RAWS[nm]=new File([f],f.name,{type:'image/x-adobe-dng'});SKIP.delete(nm);drawRaw();drawSel();upd();closeView();toast(`${nm}: RAW ${(f.size/1048576).toFixed(1)}MB를 붙였습니다`);});
 function drawRaw(){DIRS.forEach(([nm],i)=>{const t=TILES[i],o=t.querySelector('.rb');if(o)o.remove();if(RAWS[nm])t.insertAdjacentHTML('beforeend','<span class="rb">RAW</span>');});}
+
+/* ───── [폴더 선택창] 지금 열린 폴더에 파일 한꺼번에 올리기 ─────
+   고른 파일을 원래 이름 그대로 올립니다. 같은 이름이 있으면 지우거나 덮어쓰지 않고 "_2"를 붙여 새로 저장합니다(앱스크립트가 처리).
+   앱스크립트로 한 번에 보낼 수 있는 크기 때문에 한 파일 36MB까지만 올립니다. */
+let BULK_TO=null;const BULK_MAX=36*1048576;
+$('bulkIn').addEventListener('change',async()=>{const all=[...$('bulkIn').files];$('bulkIn').value='';const c=BULK_TO;if(!all.length||!c)return;
+ const big=all.filter(f=>f.size>BULK_MAX),L=all.filter(f=>f.size<=BULK_MAX),mb=L.reduce((a,f)=>a+f.size,0)/1048576;
+ if(!L.length){toast('❌ 36MB가 넘는 파일은 올릴 수 없습니다');return;}
+ if(!(await ask(`${L.length}개 파일(모두 ${mb.toFixed(1)}MB)을 「${c.name}」 폴더에 올립니다.${big.length?` 36MB가 넘는 ${big.length}개는 빼고 올립니다.`:''} 같은 이름이 있으면 덮어쓰지 않고 "_2"를 붙여 새로 저장합니다.`,'파일 한꺼번에 올리기','예, 올리기')))return;
+ const btn=$('bulkHere');if(btn)btn.disabled=true;let k=0,ok=0,bad=[],renamed=0;
+ for(const f of L){$('bulkMsg').textContent=`⏳ 올리는 중 ${++k} / ${L.length} : ${f.name}`;
+  try{const r=await call({action:'upload',product:c.name||'상품',intoFolderId:c.id,parentId:'',name:f.name,mime:f.type||'application/octet-stream',data:await b64(f)});
+   ok++;if(r.name&&r.name!==f.name)renamed++;}
+  catch(e){bad.push(f.name+': '+e.message);}}
+ if(btn)btn.disabled=false;
+ $('bulkMsg').textContent=`${ok?`✅ ${ok}개를 「${c.name}」 폴더에 올렸습니다.`:''}${renamed?` (같은 이름이 있어 ${renamed}개는 _2 등을 붙여 저장)`:''}${big.length?` ⚠ 36MB 넘어서 뺀 파일: ${big.map(f=>f.name).join(', ')}`:''}${bad.length?` ❌ 실패: ${bad.join(' / ')}`:''}`;
+ if(ok)check({folderId:c.id});});
 </script>
 </body>
 </html>
