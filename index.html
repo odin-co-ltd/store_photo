@@ -177,9 +177,9 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
 .seg button{font-size:15px;font-weight:700;padding:12px 2px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 .seg button.on{border-color:#6a3fb5;color:#6a3fb5;background:#efe8fb}
 #cAutoH.on{border-color:#6a3fb5;color:#6a3fb5;background:#efe8fb;font-weight:700}
-.cv{position:relative;margin-top:6px;border-radius:10px;overflow:hidden;background:#fff repeating-conic-gradient(#d6d6d6 0 25%,#fff 0 50%) 0 0/20px 20px;touch-action:manipulation}
-.cv canvas{display:block;width:100%;height:auto}
-.cv .top{position:absolute;left:0;top:0}
+.cv{position:relative;width:fit-content;max-width:100%;margin:6px auto 0;border-radius:10px;overflow:hidden;background:#fff repeating-conic-gradient(#d6d6d6 0 25%,#fff 0 50%) 0 0/20px 20px;touch-action:manipulation}
+.cv canvas{display:block;width:auto;height:auto;max-width:100%;max-height:45vh} /* 사진이 화면을 다 덮지 않게 높이 제한 */
+.cv .top{position:absolute;left:0;top:0;width:100%!important;height:100%;max-height:none}
 .cv .lb{position:absolute;top:6px;padding:2px 8px;border-radius:6px;background:#000a;color:#fff;font-size:13px;z-index:2}
 .cv .ln{position:absolute;top:0;bottom:0;width:3px;background:#fff;margin-left:-1px;z-index:2;pointer-events:none}
 .mk{position:absolute;width:28px;height:28px;margin:-14px 0 0 -14px;border-radius:14px;background:#6a3fb5;color:#fff;border:2px solid #fff;font-size:14px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:2;pointer-events:none}
@@ -279,7 +279,7 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
 <div id="ced" hidden><div class="in">
  <div class="hd"><b>🎨 사진 색 맞추기</b><button class="x" id="cClose" type="button">닫기</button></div>
  <div class="cs">1. 고칠 사진</div>
- <div class="pkBox" id="cPick"></div>
+ <div class="pk" id="cPick"></div>
  <details class="cfold" id="cD2" open><summary><span class="cs">2. 실물 기준</span><span class="fs" id="cS2"></span></summary>
  <div class="seg" id="cMode"><button data-m="ref" type="button">실물 사진</button><button data-m="gray" type="button">회색·흰색</button><button data-m="col" type="button">색 직접</button></div>
  <div id="cModeBox"></div>
