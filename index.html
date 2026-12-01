@@ -690,7 +690,7 @@ function applyTo(src,dst){ /* src·dst: ImageData */
   o[i]=R;o[i+1]=G;o[i+2]=B;o[i+3]=a[i+3];}}
 function fixColor(c){const one=new ImageData(new Uint8ClampedArray([Math.round(c[0]),Math.round(c[1]),Math.round(c[2]),255]),1,1),o=new ImageData(1,1);applyTo(one,o);return [o.data[0],o.data[1],o.data[2]];}
 let SRC=null,RAF=0;
-function render(){cancelAnimationFrame(RAF);RAF=requestAnimationFrame(()=>{if(!C.bef)return;
+function render(){cancelAnimationFrame(RAF);RAF=requestAnimationFrame(()=>{if(!C.bef){if(!/^[❌⏳]/.test($('cState').textContent))photoState('⚠ 위 1번에서 고칠 사진을 먼저 골라 주세요. 사진이 열려야 XMP·숫자 조절이 화면에 보입니다.',true);return;}
  const A=$('cAft'),B=$('cBef');A.width=B.width=C.bef.width;A.height=B.height=C.bef.height;
  B.getContext('2d').drawImage(C.bef,0,0);
  const ctx=A.getContext('2d'),out=ctx.createImageData(SRC.width,SRC.height);applyTo(SRC,out);if(C.gl)deglare(out);ctx.putImageData(out,0,0);
@@ -723,10 +723,19 @@ function drawMode(){
  solve();render();}
 function drawRef(){const R=$('cRef');if(!C.ref){R.width=R.height=0;return;}R.width=C.ref.width;R.height=C.ref.height;R.getContext('2d').drawImage(C.ref,0,0);drawPts();}
 function drawPick(){const L=photoList();$('cPick').innerHTML=L.map(o=>{const src=o.f?URL.createObjectURL(CORR.get(o.f)||o.f):(o.thumb||'');return `<button type="button" data-k="${esc(o.key)}" class="${o.key===C.key?'on':''}">${src?`<img src="${src}" alt="">`:'<div style="aspect-ratio:1">사진</div>'}${esc(o.key)}${o.drive?'<br><span style="color:var(--ok)">드라이브</span>':''}${o.f&&CORR.has(o.f)?'<br><span style="color:#6a3fb5">색보정</span>':''}</button>`;}).join('');}
-async function pickPhoto(key){const o=photoList().find(o=>o.key===key);if(!o)return;C.key=key;drawPick();
- $('cMsg').textContent=o.drive&&!o.f?'⏳ 드라이브에서 사진을 받아 오는 중…':'⏳ 사진을 불러오는 중…';
- try{C.file=await getFile(o);}catch(e){C.file=null;$('cMsg').textContent='❌ '+e.message;return;}if(C.key!==key)return;drawPick();
- C.bef=await loadImg(C.file,1000);SRC=C.bef.getContext('2d').getImageData(0,0,C.bef.width,C.bef.height);$('cMsg').textContent='';render();}
+/* 사진을 못 열면 화면 위 상태 칸에 이유를 크게 보여 줌 (전에는 맨 아래에만 떠서 아무 반응이 없는 것처럼 보였음) */
+function photoState(msg,bad){const st=$('cState');st.style.background=bad?'#fdecea':'#eef3fb';st.style.color=bad?'#b3261e':'#1f4f99';st.textContent=msg;}
+function clearShot(){C.bef=null;SRC=null;['cAft','cBef'].forEach(id=>{const c=$(id);c.width=c.height=0;});$('cShotBox').querySelectorAll('.mk').forEach(e=>e.remove());}
+async function pickPhoto(key){const o=photoList().find(o=>o.key===key);if(!o)return;C.key=key;drawPick();clearShot();
+ const nm=(o.name||(o.f&&o.f.name)||'');
+ if(/\.dng$/i.test(nm)||(o.f&&/dng/i.test(o.f.type))){photoState(`❌ 「${key}」은(는) RAW(DNG) 파일이라 색 맞추기에서 열 수 없습니다. 같은 사진의 JPG를 2번 칸에 넣어 주세요.`,true);return;}
+ const wait=o.drive&&!o.f?'⏳ 드라이브에서 사진을 받아 오는 중…':'⏳ 사진을 불러오는 중…';$('cMsg').textContent=wait;photoState(wait);
+ try{C.file=await getFile(o);if(C.key!==key)return;drawPick();
+  C.bef=await loadImg(C.file,1000);SRC=C.bef.getContext('2d').getImageData(0,0,C.bef.width,C.bef.height);}
+ catch(e){C.file=null;clearShot();const m=String(e&&e.message||e);
+  const why=/새 버전|알 수 없는 요청/.test(m)?'앱스크립트를 새 버전으로 배포해야 드라이브 사진을 받을 수 있습니다.':/decode|InvalidState|source image|EncodingError/i.test(m)?'이 폰 브라우저가 열 수 없는 사진 형식입니다 (RAW·HEIC·TIFF 등).':m;
+  $('cMsg').textContent='❌ '+why;photoState(`❌ 「${key}」 사진을 열지 못했습니다. ${why} 위 목록에서 다른 사진을 골라 보세요.`,true);return;}
+ $('cMsg').textContent='';render();}
 const rel=(e,el)=>{const r=el.getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))];};
 $('cShotBox').addEventListener('click',e=>{if(!C.bef)return;const [x,y]=rel(e,$('cShotBox'));
  const s0=sample(C.bef,Math.round(x*C.bef.width),Math.round(y*C.bef.height));if(!s0){toast('투명한 배경입니다. 의자 위를 눌러 주세요');return;}
@@ -775,7 +784,7 @@ function refreshThumbs(){
  drawDet();drawPick();upd(!/^[✅❌⏳]/.test($('msg').textContent));
  const n=[...Object.values(shots),...extras].filter(f=>CORR.has(f)).length+driveCorr().length;$('ccInfo').textContent=n?`색을 맞춘 사진 ${n}장 (저장할 때 원본과 "_색보정" 사진을 함께 올립니다)`:'2번·3번 사진(새로 찍은 사진·드라이브 사진)의 색이 실물과 다를 때, 실물 사진이나 회색 카드를 기준으로 색을 맞춥니다.';}
 $('ccOpen').onclick=()=>{xAuto();syncNum();const L=photoList();if(!L.length){toast('2번·3번에 사진이 없습니다. 사진을 찍거나 [폴더 선택창]에서 상품 폴더를 열어 주세요');return;}
- $('ced').hidden=false;document.body.style.overflow='hidden';drawMode();drawRef();if(!L.find(o=>o.key===C.key)){C.pts=[];C.wait=null;pickPhoto(L[0].key);}else{drawPick();render();}};
+ $('ced').hidden=false;document.body.style.overflow='hidden';drawMode();drawRef();if(!L.find(o=>o.key===C.key)){C.pts=[];C.wait=null;pickPhoto((L.find(o=>!/\.dng$/i.test(o.name||(o.f&&o.f.name)||''))||L[0]).key);}else{drawPick();render();}};
 $('cClose').onclick=()=>{$('ced').hidden=true;document.body.style.overflow='';};
 $('cPick').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pickPhoto(b.dataset.k);});
 
