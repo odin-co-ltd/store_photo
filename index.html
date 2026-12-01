@@ -40,6 +40,13 @@ input[type=text]{width:100%;font-size:20px;padding:12px;border:2px solid var(--l
 .tile img.th{width:100%;aspect-ratio:1;height:auto;object-fit:contain;border-radius:8px;background:#fff}
 .tile.done svg{display:none}
 .tile input{display:none}
+#pick{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:120;display:flex;align-items:flex-end;justify-content:center}
+#pick[hidden]{display:none}
+#pick .pkBox{display:block;box-sizing:border-box;background:#fff;width:100%;max-width:520px;border-radius:18px 18px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom))}
+#pick .pkTi{display:block;font-size:18px;font-weight:800;text-align:center;margin-bottom:10px}
+#pick button{display:block;width:100%;font-size:20px;font-weight:800;padding:16px;margin-top:10px;border-radius:12px;border:2px solid var(--line);background:#fff;color:#222}
+#pick #pkCam{background:var(--blue);color:#fff;border-color:var(--blue)}
+#pick .pkSub{font-size:14px;font-weight:600;color:var(--sub);margin-top:2px}
 .retake{font-size:14px;color:var(--blue);margin-top:2px}
 .extra{margin-top:16px;background:var(--card);border:2px dashed var(--line);border-radius:14px;padding:12px}
 .extra .row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:8px}
@@ -163,6 +170,7 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px}
 .seg button{font-size:15px;font-weight:700;padding:12px 2px;border-radius:10px;border:2px solid var(--line);background:var(--card);color:var(--ink)}
 .seg button.on{border-color:#6a3fb5;color:#6a3fb5;background:#efe8fb}
+#cAutoH.on{border-color:#6a3fb5;color:#6a3fb5;background:#efe8fb;font-weight:700}
 .cv{position:relative;margin-top:6px;border-radius:10px;overflow:hidden;background:#fff repeating-conic-gradient(#d6d6d6 0 25%,#fff 0 50%) 0 0/20px 20px;touch-action:manipulation}
 .cv canvas{display:block;width:100%;height:auto}
 .cv .top{position:absolute;left:0;top:0}
@@ -206,7 +214,7 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
   <b>3. 디테일 사진 (<span id="detN">0</span>장)</b>
   <div class="row" id="exRow"></div>
   <button class="btn sub" id="exBtn">＋ 디테일 촬영</button>
-  <input id="exIn" type="file" accept="image/*" capture="environment" hidden>
+  <input id="exIn" type="file" accept="image/*" capture="environment" hidden><input id="exGal" type="file" accept="image/*" multiple hidden>
  </div>
  <div class="cc">
   <b>4. 사진 색 맞추기</b>
@@ -236,7 +244,8 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
   </details>
  </div>
 </div>
-<div id="viewer" hidden><img id="vImg" alt=""><div id="vCap"></div><div id="vHint">화면을 한 번 더 누르면 돌아갑니다</div><button id="vRetake">📷 다시 찍기</button><button id="vRaw" hidden>📎 RAW(DNG) 붙이기</button><input type="file" id="rawIn" accept=".dng,.DNG,image/x-adobe-dng,image/dng" hidden></div>
+<div id="pick" hidden><div class="pkBox"><div class="pkTi" id="pkT">사진 넣기</div><button type="button" id="pkCam">📷 바로 촬영 (JPG)</button><button type="button" id="pkGal">🖼 파일 가져오기 (갤러리)<div class="pkSub">RAW로 찍어 둔 사진은 여기서 고릅니다</div></button><button type="button" id="pkNo">닫기</button></div></div>
+<div id="viewer" hidden><img id="vImg" alt=""><div id="vCap"></div><div id="vHint">화면을 한 번 더 누르면 돌아갑니다</div><button id="vRetake">📷 다시 찍기 / 가져오기</button><button id="vRaw" hidden>📎 RAW(DNG) 붙이기</button><input type="file" id="rawIn" accept=".dng,.DNG,image/x-adobe-dng,image/dng" hidden></div>
 <div id="szd" hidden><div class="in">
  <div class="hd"><b>📐 쇼핑몰 이미지 만들기</b><button class="x" id="zClose" type="button">닫기</button></div>
  <div class="cs">1. 상품 실제 치수</div>
@@ -262,7 +271,7 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
 <div id="ced" hidden><div class="in">
  <div class="hd"><b>🎨 사진 색 맞추기</b><button class="x" id="cClose" type="button">닫기</button></div>
  <div class="cs">1. 고칠 사진</div>
- <div class="pk" id="cPick"></div>
+ <div class="pkBox" id="cPick"></div>
  <details class="cfold" id="cD2" open><summary><span class="cs">2. 실물 기준</span><span class="fs" id="cS2"></span></summary>
  <div class="seg" id="cMode"><button data-m="ref" type="button">실물 사진</button><button data-m="gray" type="button">회색·흰색</button><button data-m="col" type="button">색 직접</button></div>
  <div id="cModeBox"></div>
@@ -331,14 +340,18 @@ const viewF=f=>NUKKI.get(f)||CORR.get(f)||f,badge=f=>[CORR.has(f)?'색보정':''
 const g=document.getElementById('grid'),TILES=[];
 DIRS.forEach(([nm,yw,el],i)=>{
  const t=document.createElement('div');t.className='tile';
- t.innerHTML=`<span class="no">${i+1}</span><span class="ck">✓</span>${chairSVG(yw,el)}<div class="pic"></div><div class="nm">${nm}</div><div class="retake" hidden>눌러서 크게 보기</div><button type="button" class="sv" hidden>☑ 저장</button><input type="file" accept="image/*" capture="environment">`;
+ t.innerHTML=`<span class="no">${i+1}</span><span class="ck">✓</span>${chairSVG(yw,el)}<div class="pic"></div><div class="nm">${nm}</div><div class="retake" hidden>눌러서 크게 보기</div><button type="button" class="sv" hidden>☑ 저장</button><input type="file" class="cam" accept="image/*" capture="environment"><input type="file" class="gal" accept="image/*,.dng,.DNG">`;
  const sv=t.querySelector('.sv');sv.addEventListener('click',e=>{e.stopPropagation();SKIP.has(nm)?SKIP.delete(nm):SKIP.add(nm);drawSel();upd();});
- const inp=t.querySelector('input');
- t.addEventListener('click',e=>{if(e.target===inp||e.target===sv)return;if(t.dataset.big)openView(t.dataset.big,t.dataset.small,nm,()=>inp.click(),nm);else inp.click();});
- inp.addEventListener('change',()=>{const f=inp.files[0];if(!f)return;
+ const inp=t.querySelector('.cam'),gal=t.querySelector('.gal'),ask=()=>openPick(nm,()=>inp.click(),()=>gal.click());
+ t.addEventListener('click',e=>{if(e.target===inp||e.target===gal||e.target===sv)return;if(t.dataset.big)openView(t.dataset.big,t.dataset.small,nm,ask,nm);else ask();});
+ gal.addEventListener('change',()=>{const f=gal.files[0];gal.value='';if(!f)return;
+  if(isDng(f)){RAWS[nm]=new File([f],f.name,{type:'image/x-adobe-dng'});SKIP.delete(nm);drawRaw();drawSel();upd();toast(`${nm}: RAW ${(f.size/1048576).toFixed(1)}MB를 붙였습니다 (RAW는 미리보기가 안 됩니다)`);return;}
+  setShot(f);});
+ inp.addEventListener('change',()=>{const f=inp.files[0];inp.value='';if(!f)return;setShot(f);});
+ function setShot(f){
   if(shots[nm]){CORR.delete(shots[nm]);NUKKI.delete(shots[nm]);}shots[nm]=f;SKIP.delete(nm);const u=URL.createObjectURL(f);t.dataset.big=u;t.dataset.small=u;const o0=t.querySelector('.src');if(o0)o0.remove();
   t.querySelector('.pic').innerHTML=`<img class="th" src="${u}" alt="">`;
-  t.querySelector('.retake').hidden=false;t.classList.add('done');const cb0=t.querySelector('.cb');if(cb0)cb0.remove();drawSel();upd();});
+  t.querySelector('.retake').hidden=false;t.classList.add('done');const cb0=t.querySelector('.cb');if(cb0)cb0.remove();drawSel();upd();}
  TILES.push(t);g.appendChild(t);
 });
 /* 2번에서 새로 찍은 사진 중 저장할 것만 고르기 (SKIP = 저장 안 할 방향) */
@@ -347,7 +360,9 @@ function drawSel(){let any=false;DIRS.forEach(([nm],i)=>{const t=TILES[i],b=t.qu
 document.getElementById('selAll').onclick=()=>{SKIP.clear();drawSel();upd();};
 document.getElementById('selNone').onclick=()=>{Object.keys(shots).forEach(k=>SKIP.add(k));drawSel();upd();};
 const exIn=document.getElementById('exIn');
-document.getElementById('exBtn').onclick=()=>exIn.click();
+const exGal=document.getElementById('exGal');
+document.getElementById('exBtn').onclick=()=>openPick('디테일',()=>exIn.click(),()=>exGal.click());
+exGal.onchange=()=>{const fs=[...exGal.files].filter(f=>!isDng(f));exGal.value='';if(!fs.length)return;extras.push(...fs);drawDet();upd();};
 exIn.onchange=()=>{const f=exIn.files[0];if(!f)return;extras.push(f);
  exIn.value='';drawDet();upd();};
 let DRIVE_DETS=[];
@@ -562,6 +577,12 @@ async function check(opt){
 }
 /* ───── 크게 보기 ───── */
 let RETAKE=null,RAWNM='';
+const isDng=f=>/\.dng$/i.test(f.name||'')||/dng/i.test(f.type||'');
+let PK_CAM=null,PK_GAL=null;
+function openPick(title,cam,gal){$('pkT').textContent=title+' 사진 넣기';PK_CAM=cam;PK_GAL=gal;$('pick').hidden=false;}
+$('pick').addEventListener('click',e=>{if(e.target.id==='pick'||e.target.id==='pkNo')$('pick').hidden=true;});
+$('pkCam').addEventListener('click',()=>{$('pick').hidden=true;if(PK_CAM)PK_CAM();});
+$('pkGal').addEventListener('click',()=>{$('pick').hidden=true;if(PK_GAL)PK_GAL();});
 function openView(big,small,cap,retake,rawNm){
  const v=$('viewer'),im=$('vImg');im.onerror=()=>{if(small&&im.src!==small)im.src=small;};im.src=big;
  $('vCap').textContent=cap+(rawNm&&RAWS[rawNm]?`  ·  RAW: ${RAWS[rawNm].name} (${(RAWS[rawNm].size/1048576).toFixed(1)}MB)`:'');RETAKE=retake||null;$('vRetake').hidden=!retake;RAWNM=rawNm||'';$('vRaw').hidden=!rawNm;$('vRaw').textContent=rawNm&&RAWS[rawNm]?'📎 RAW 빼기':'📎 RAW(DNG) 붙이기';v.hidden=false;
@@ -576,14 +597,36 @@ $('exRow').addEventListener('click',e=>{const d=e.target.closest('.dt');if(d&&d.
 /* ───── 4. 사진 색 맞추기 ─────
    찍은 사진에서 몇 곳을 누르고, 실물 기준(실물 사진·회색 카드·색 직접)에서 같은 곳의 색을 정하면
    빨강·초록·파랑 세기를 계산해 맞춥니다. 원본은 그대로 두고 고친 사진을 따로 만듭니다. */
-const C={file:null,key:'',mode:'ref',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{a:100,t:0,m:0,b:0,s:0,h:0,l:0},gain:[1,1,1],haze:[0,0,0]};
-const SL=[['a','실물 기준 반영 세기 (0 = 반영 안 함)',0,100,100],['t','색온도 (노랑 ↔ 파랑)',-100,100],['m','초록 ↔ 자주',-100,100],['b','밝기'],['s','채도 (색 진하기)'],['h','빛번짐 줄이기 (뿌옇게 뜬 느낌)',0,100],['l','반사광·밝은 부분 (− 누르기 / + 살리기)']];
-/* 빛번짐: 사진 전체에 깔린 뿌연 빛(가장 어두운 곳의 밝기)을 빼고, 반사광: 밝은 부분만 따로 누름 */
-let HL=null;function mkHL(){const k=C.sl.l/50;if(!k){HL=null;return;}HL=new Uint8ClampedArray(256);for(let i=0;i<256;i++){const x=i/255,w=x<=0.55?0:Math.pow((x-0.55)/0.45,1.5);HL[i]=Math.round(255*(k<0?x+k*0.45*w*(x-0.35):x+k*0.25*w*(1-x)));}}
-function estHaze(){ /* 원본에서 가장 어두운 0.5% 밝기 = 뿌연 빛의 양 */
- const d=SRC.data,step=Math.max(1,Math.floor(d.length/4/60000))*4,h=[new Uint32Array(256),new Uint32Array(256),new Uint32Array(256)];let n=0;
- for(let i=0;i<d.length;i+=step){if(d[i+3]<128)continue;h[0][d[i]]++;h[1][d[i+1]]++;h[2][d[i+2]]++;n++;}
- C.haze=h.map(H=>{let a=0;for(let v=0;v<256;v++){a+=H[v];if(a>=n*0.005)return LIN[v];}return 0;});}
+const C={file:null,key:'',mode:'ref',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{a:100,t:0,m:0,b:0,s:0},gain:[1,1,1],gl:false};
+const SL=[['a','실물 기준 반영 세기 (0 = 반영 안 함)',0,100,100],['t','색온도 (노랑 ↔ 파랑)',-100,100],['m','초록 ↔ 자주',-100,100],['b','밝기'],['s','채도 (색 진하기)']];
+/* 반사광 없애기: 색감(색 비율)은 그대로 두고, 주변 나무보다 확실히 밝은 반사 부분만 밝기를 낮춤.
+   방석처럼 어둡고 색이 없는 곳과 투명 배경은 건드리지 않음. 넓게 번진 반사도 판 전체 밝기에 맞춰 고르게 낮춤. */
+function boxBlur(a,w,h,r){const t=new Float32Array(a.length);for(let pass=0;pass<3;pass++){
+ for(let y=0;y<h;y++){let s=0;const o=y*w;for(let x=-r;x<=r;x++)s+=a[o+Math.min(w-1,Math.max(0,x))];
+  for(let x=0;x<w;x++){t[o+x]=s/(2*r+1);s+=a[o+Math.min(w-1,x+r+1)]-a[o+Math.max(0,x-r)];}}
+ for(let x=0;x<w;x++){let s=0;for(let y=-r;y<=r;y++)s+=t[Math.min(h-1,Math.max(0,y))*w+x];
+  for(let y=0;y<h;y++){a[y*w+x]=s/(2*r+1);s+=t[Math.min(h-1,y+r+1)*w+x]-t[Math.max(0,y-r)*w+x];}}}return a;}
+function deglare(img){const W=img.width,H=img.height,d=img.data,sc=Math.min(1,512/Math.max(W,H)),w=Math.max(1,Math.round(W*sc)),h=Math.max(1,Math.round(H*sc));
+ const Ls=new Float32Array(w*h),M=new Float32Array(w*h),N=new Float32Array(w*h);
+ const Lof=i=>{const Y=LIN[d[i]]*0.2126+LIN[d[i+1]]*0.7152+LIN[d[i+2]]*0.0722;return Y>0.008856?116*Math.cbrt(Y)-16:903.3*Y;};
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){ /* 작은 지도로 줄여서 계산 (빠르게) */
+  const x0=Math.floor(x/sc),x1=Math.min(W,Math.floor((x+1)/sc)),y0=Math.floor(y/sc),y1=Math.min(H,Math.floor((y+1)/sc));let sl=0,sm=0,n=0;
+  for(let yy=y0;yy<Math.max(y1,y0+1);yy+=Math.max(1,((y1-y0)/3)|0))for(let xx=x0;xx<Math.max(x1,x0+1);xx+=Math.max(1,((x1-x0)/3)|0)){const i=(yy*W+xx)*4;n++;
+   if(d[i+3]<200)continue;const L=Lof(i);const [_,A,B]=lab(d[i],d[i+1],d[i+2]);if(L<27.5&&Math.hypot(A,B)<14)continue;sl+=L;sm++;}
+  const k=y*w+x;M[k]=sm/n;Ls[k]=sm?sl/sm:0;}
+ const S=Math.max(2,Math.round(Math.max(w,h)*0.029)),s0=Math.max(1,Math.round(Math.max(w,h)*0.003));
+ const mb=(src,r)=>{const a=new Float32Array(w*h);for(let k=0;k<a.length;k++)a[k]=src[k]*M[k];boxBlur(a,w,h,r);const m=boxBlur(Float32Array.from(M),w,h,r);for(let k=0;k<a.length;k++)a[k]=m[k]>1e-4?a[k]/m[k]:0;return a;};
+ const low=mb(Ls,s0);let b=mb(Ls,S);const tmp=new Float32Array(w*h);
+ for(let it=0;it<2;it++){for(let k=0;k<tmp.length;k++)tmp[k]=Math.min(Ls[k],b[k]);b=mb(tmp,S);}
+ const T0=2,K=0.9;for(let k=0;k<N.length;k++)N[k]=M[k]>0.3?K*Math.max(0,low[k]-b[k]-T0):0;
+ for(let y=0;y<H;y++){const fy=Math.min(h-1,Math.max(0,(y+0.5)*sc-0.5)),y0=fy|0,y1=Math.min(h-1,y0+1),ty=fy-y0;
+  for(let x=0;x<W;x++){const i=(y*W+x)*4;if(d[i+3]<200)continue;
+   const fx=Math.min(w-1,Math.max(0,(x+0.5)*sc-0.5)),x0=fx|0,x1=Math.min(w-1,x0+1),tx=fx-x0;
+   const dl=(N[y0*w+x0]*(1-tx)+N[y0*w+x1]*tx)*(1-ty)+(N[y1*w+x0]*(1-tx)+N[y1*w+x1]*tx)*ty;if(dl<0.1)continue;
+   const L=Lof(i);if(L<27.5){const [_,A,B]=lab(d[i],d[i+1],d[i+2]);if(Math.hypot(A,B)<14)continue;}
+   const Ln=Math.max(0,L-dl),Yn=Ln>8?Math.pow((Ln+16)/116,3):Ln/903.3,Y=LIN[d[i]]*0.2126+LIN[d[i+1]]*0.7152+LIN[d[i+2]]*0.0722,f=Y>0?Yn/Y:1;
+   d[i]=toG(LIN[d[i]]*f);d[i+1]=toG(LIN[d[i+1]]*f);d[i+2]=toG(LIN[d[i+2]]*f);}}
+ return img;}
 
 const LIN=new Float32Array(256);for(let i=0;i<256;i++){const c=i/255;LIN[i]=c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
 const GAM=new Uint8ClampedArray(4097);for(let i=0;i<=4096;i++){const c=i/4096;GAM[i]=Math.round(255*(c<=0.0031308?12.92*c:1.055*Math.pow(c,1/2.4)-0.055));}
@@ -616,27 +659,24 @@ function solve(){ /* 점마다 (찍은 색 → 기준 색)을 가장 잘 맞추�
 /* 실물 기준 배율(gain)을 세기(a)만큼만 쓰고, 색온도·초록↔자주는 ±1단계(2배)까지 크게 움직이도록 */
 function mults(){const {a,t,m,b}=C.sl,k=a/100,e=Math.pow(2,b/50),g=C.gain.map(v=>Math.pow(v,k));
  return [g[0]*Math.pow(2,t/100)*e,g[1]*Math.pow(2,-m/100)*e,g[2]*Math.pow(2,-t/100)*e];}
-function hazeK(){const [kr,kg,kb]=mults(),k=C.sl.h/100*0.95,h=[C.haze[0]*kr*k,C.haze[1]*kg*k,C.haze[2]*kb*k];return {hz:k>0,h,s:h.map(v=>1/Math.max(0.2,1-v))};}
 function applyTo(src,dst){ /* src·dst: ImageData */
  const [kr,kg,kb]=mults(),sat=1+C.sl.s/100,a=src.data,o=dst.data;
- const Z=hazeK(),hz=Z.hz,[hr,hg,hb]=Z.h,[sr,sg,sb]=Z.s;mkHL();
  for(let i=0;i<a.length;i+=4){let r=LIN[a[i]]*kr,g=LIN[a[i+1]]*kg,b=LIN[a[i+2]]*kb;
   if(sat!==1){const l=0.2126*r+0.7152*g+0.0722*b;r=l+(r-l)*sat;g=l+(g-l)*sat;b=l+(b-l)*sat;}
-  if(hz){r=(r-hr)*sr;g=(g-hg)*sg;b=(b-hb)*sb;}
-  if(HL){o[i]=HL[toG(r)];o[i+1]=HL[toG(g)];o[i+2]=HL[toG(b)];}else{o[i]=toG(r);o[i+1]=toG(g);o[i+2]=toG(b);}o[i+3]=a[i+3];}}
+  o[i]=toG(r);o[i+1]=toG(g);o[i+2]=toG(b);o[i+3]=a[i+3];}}
 function fixColor(c){const one=new ImageData(new Uint8ClampedArray([Math.round(c[0]),Math.round(c[1]),Math.round(c[2]),255]),1,1),o=new ImageData(1,1);applyTo(one,o);return [o.data[0],o.data[1],o.data[2]];}
 let SRC=null,RAF=0;
 function render(){cancelAnimationFrame(RAF);RAF=requestAnimationFrame(()=>{if(!C.bef)return;
  const A=$('cAft'),B=$('cBef');A.width=B.width=C.bef.width;A.height=B.height=C.bef.height;
  B.getContext('2d').drawImage(C.bef,0,0);
- const ctx=A.getContext('2d'),out=ctx.createImageData(SRC.width,SRC.height);applyTo(SRC,out);ctx.putImageData(out,0,0);
+ const ctx=A.getContext('2d'),out=ctx.createImageData(SRC.width,SRC.height);applyTo(SRC,out);if(C.gl)deglare(out);ctx.putImageData(out,0,0);
  split();drawPts();});}
 function split(){const v=+$('cSplit').value;$('cBef').style.clipPath=`inset(0 ${100-v}% 0 0)`;$('cBef').style.width='100%';$('cLine').style.left=v+'%';}
 function drawPts(){
  const box=$('cShotBox'),rb=$('cRefBox');box.querySelectorAll('.mk').forEach(e=>e.remove());rb.querySelectorAll('.mk').forEach(e=>e.remove());
  C.pts.forEach((p,i)=>{box.insertAdjacentHTML('beforeend',`<div class="mk${C.wait===p?' wait':''}" style="left:${p.x*100}%;top:${p.y*100}%">${i+1}</div>`);
   if(p.rx!=null)rb.insertAdjacentHTML('beforeend',`<div class="mk" style="left:${p.rx*100}%;top:${p.ry*100}%">${i+1}</div>`);});
- const rows=C.pts.map((p,i)=>{const t=target(p);return `<div class="pt"><b>${i+1}</b><span><i style="background:${hex(p.s)}"></i> 찍은 색</span><span>${t?`<i style="background:${hex(t)}"></i> 기준`:'<span style="color:var(--warn)">실물에서 누르기</span>'}</span><span>${t?'차이 '+dE(p.s,t).toFixed(1):''}</span><button type="button" data-del="${i}">✕</button></div>`;}).join('');
+ const rows=C.pts.map((p,i)=>{const t=target(p);return `<div class="pkTi"><b>${i+1}</b><span><i style="background:${hex(p.s)}"></i> 찍은 색</span><span>${t?`<i style="background:${hex(t)}"></i> 기준`:'<span style="color:var(--warn)">실물에서 누르기</span>'}</span><span>${t?'차이 '+dE(p.s,t).toFixed(1):''}</span><button type="button" data-del="${i}">✕</button></div>`;}).join('');
  $('cPts').innerHTML=rows;
  const ok=C.pts.filter(p=>target(p));
  if(ok.length){const b=ok.reduce((s,p)=>s+dE(p.s,target(p)),0)/ok.length,a=ok.reduce((s,p)=>s+dE(fixColor(p.s),target(p)),0)/ok.length;
@@ -662,7 +702,7 @@ function drawPick(){const L=photoList();$('cPick').innerHTML=L.map(o=>{const src
 async function pickPhoto(key){const o=photoList().find(o=>o.key===key);if(!o)return;C.key=key;drawPick();
  $('cMsg').textContent=o.drive&&!o.f?'⏳ 드라이브에서 사진을 받아 오는 중…':'⏳ 사진을 불러오는 중…';
  try{C.file=await getFile(o);}catch(e){C.file=null;$('cMsg').textContent='❌ '+e.message;return;}if(C.key!==key)return;drawPick();
- C.bef=await loadImg(C.file,1000);SRC=C.bef.getContext('2d').getImageData(0,0,C.bef.width,C.bef.height);estHaze();$('cMsg').textContent='';render();}
+ C.bef=await loadImg(C.file,1000);SRC=C.bef.getContext('2d').getImageData(0,0,C.bef.width,C.bef.height);$('cMsg').textContent='';render();}
 const rel=(e,el)=>{const r=el.getBoundingClientRect();return [Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))];};
 $('cShotBox').addEventListener('click',e=>{if(!C.bef)return;const [x,y]=rel(e,$('cShotBox'));
  const s0=sample(C.bef,Math.round(x*C.bef.width),Math.round(y*C.bef.height));if(!s0){toast('투명한 배경입니다. 의자 위를 눌러 주세요');return;}
@@ -674,9 +714,10 @@ $('cRefBox').addEventListener('click',e=>{if(!C.ref||!C.wait)return;const [x,y]=
 $('cPts').addEventListener('click',e=>{const d=e.target.dataset.del;if(d==null)return;const p=C.pts[+d];if(C.wait===p)C.wait=null;C.pts.splice(+d,1);solve();render();});
 $('cMode').addEventListener('click',e=>{const m=e.target.dataset.m;if(!m||m===C.mode)return;C.mode=m;C.pts=[];C.wait=null;drawMode();drawRef();});
 $('cSplit').addEventListener('input',split);
-$('cSl').innerHTML=SL.map(([k,n,lo=-50,hi=50,df=0])=>`${k==='h'?'<div class="ch" style="margin-top:14px;font-weight:700;color:var(--ink)">빛번짐·반사광</div>':''}<div class="sl"><div><span>${n}</span><b id="cV_${k}">${df}</b></div><input type="range" min="${lo}" max="${hi}" value="${df}" data-k="${k}" data-df="${df}"></div>${k==='m'?'<div class="rw"><button type="button" id="cNoGreen">초록기 자동 빼기</button></div><div class="ch">실물 사진이 형광등·LED 아래에서 찍혀 초록빛이 섞였을 때 누르세요.</div>':''}`).join('')
- +'<div class="rw"><button type="button" id="cAutoH">빛번짐 자동으로 줄이기</button></div><div class="ch">사진이 뿌옇게 떠 보이면 "빛번짐 줄이기"를 올리고, 의자 표면의 반사가 하얗게 날아가 보이면 "반사광"을 − 쪽으로 내리세요.</div>';
-$('cAutoH').onclick=()=>{const m=Math.max(...C.haze);const v=m<0.004?0:Math.min(100,Math.round(m/0.03*60));C.sl.h=v;const el=document.querySelector('#cSl input[data-k=h]');el.value=v;$('cV_h').textContent=v;render();toast(v?`빛번짐 ${v}으로 맞췄습니다`:'빛번짐이 거의 없는 사진입니다');};
+$('cSl').innerHTML=SL.map(([k,n,lo=-50,hi=50,df=0])=>`<div class="sl"><div><span>${n}</span><b id="cV_${k}">${df}</b></div><input type="range" min="${lo}" max="${hi}" value="${df}" data-k="${k}" data-df="${df}"></div>${k==='m'?'<div class="rw"><button type="button" id="cNoGreen">초록기 자동 빼기</button></div><div class="ch">실물 사진이 형광등·LED 아래에서 찍혀 초록빛이 섞였을 때 누르세요.</div>':''}`).join('')
+ +'<div class="ch" style="margin-top:14px;font-weight:700;color:var(--ink)">반사광</div><div class="rw"><button type="button" id="cAutoH">반사광 없애기</button></div><div class="ch">의자 표면에 하얗게 번진 반사만 낮춥니다. 색은 바뀌지 않습니다. 한 번 더 누르면 꺼집니다.</div>';
+function drawGl(){const b=$('cAutoH');b.textContent=C.gl?'✓ 반사광 없애기 (켜짐)':'반사광 없애기';b.classList.toggle('on',C.gl);}
+$('cAutoH').onclick=()=>{C.gl=!C.gl;drawGl();render();toast(C.gl?'반사광을 줄였습니다':'반사광 없애기를 껐습니다');};
 $('cSl').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;C.sl[k]=+e.target.value;$('cV_'+k).textContent=(k!=='a'&&C.sl[k]>0?'+':'')+C.sl[k];render();});
 function setSl(k,v){C.sl[k]=v;const el=document.querySelector(`#cSl input[data-k="${k}"]`);el.value=v;$('cV_'+k).textContent=(k!=='a'&&v>0?'+':'')+v;}
 /* 초록기 빼기: 지금 결과에서 초록 배율이 빨강·파랑 평균보다 큰 만큼 자주 쪽으로 되돌림 */
@@ -685,7 +726,7 @@ $('cNoGreen').onclick=()=>{setSl('m',0);const [r,g,b]=mults(),x=Math.log2(g/Math
 async function fullFix(f){ /* 원본 크기 그대로 고쳐서 JPEG로 (폰 메모리 한도 1,600만 화소) */
  const b=await createImageBitmap(f);const sc=Math.min(1,Math.sqrt(16e6/(b.width*b.height)));
  const cv=document.createElement('canvas');cv.width=Math.round(b.width*sc);cv.height=Math.round(b.height*sc);const ctx=cv.getContext('2d');ctx.drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();
- const d=ctx.getImageData(0,0,cv.width,cv.height);applyTo(d,d);ctx.putImageData(d,0,0);
+ const d=ctx.getImageData(0,0,cv.width,cv.height);applyTo(d,d);if(C.gl)deglare(d);ctx.putImageData(d,0,0);
  /* 배경이 투명한 사진(누끼 PNG 등)은 투명을 살려 PNG로, 아니면 JPEG로 저장 */
  let clear=false;for(let i=3;i<d.data.length;i+=4*97){if(d.data[i]<250){clear=true;break;}}
  const mime=clear?'image/png':'image/jpeg';
@@ -697,7 +738,7 @@ $('cApply').onclick=async()=>{if(!C.file)return;const all=document.querySelector
  refreshThumbs();$('cMsg').textContent=`✅ ${L.length}장 색을 맞췄습니다. 저장할 때 "_색보정" 이름으로 함께 올라갑니다.`;};
 $('cUndo').onclick=()=>{const all=document.querySelector('input[name=cTo]:checked').value==='all';
  (all?photoList():photoList().filter(o=>o.key===C.key)).forEach(o=>{if(o.f)CORR.delete(o.f);});
- C.pts=[];C.wait=null;C.sl={a:100,t:0,m:0,b:0,s:0,h:0,l:0};document.querySelectorAll('#cSl input').forEach(i=>{i.value=i.dataset.df;$('cV_'+i.dataset.k).textContent=i.dataset.df;});solve();render();refreshThumbs();$('cMsg').textContent='원래 사진으로 되돌렸습니다.';};
+ C.pts=[];C.wait=null;C.sl={a:100,t:0,m:0,b:0,s:0};C.gl=false;drawGl();document.querySelectorAll('#cSl input').forEach(i=>{i.value=i.dataset.df;$('cV_'+i.dataset.k).textContent=i.dataset.df;});solve();render();refreshThumbs();$('cMsg').textContent='원래 사진으로 되돌렸습니다.';};
 function refreshThumbs(){
  drawSel();drawRaw();
  DIRS.forEach(([nm],i)=>{const t=TILES[i];let f=shots[nm];
