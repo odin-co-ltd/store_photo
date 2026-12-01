@@ -280,16 +280,16 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
  <div class="hd"><b>🎨 사진 색 맞추기</b><button class="x" id="cClose" type="button">닫기</button></div>
  <div class="cs">1. 고칠 사진</div>
  <div class="pk" id="cPick"></div>
- <details class="cfold" id="cD2" open><summary><span class="cs">2. 실물 기준</span><span class="fs" id="cS2"></span></summary>
- <div class="seg" id="cMode"><button data-m="ref" type="button">실물 사진</button><button data-m="gray" type="button">회색·흰색</button><button data-m="col" type="button">색 직접</button></div>
+ <details class="cfold" id="cD2" open><summary><span class="cs">2. 색 기준</span><span class="fs" id="cS2"></span></summary>
+ <div class="seg" id="cMode" style="grid-template-columns:repeat(2,1fr)"><button data-m="gray" type="button">회색·흰색</button><button data-m="col" type="button">색 직접</button></div>
  <div id="cModeBox"></div>
  </details>
- <div class="cs">3. 같은 곳 누르기</div>
+ <div class="cs">3. 기준이 될 곳 누르기 (회색·흰색 부분)</div>
  <div class="ch" id="cHow"></div>
  <div id="cState" style="margin-top:8px;padding:10px 12px;border-radius:10px;font-size:16px;font-weight:700;line-height:1.5"></div>
  <div class="cv" id="cShotBox"><canvas id="cAft"></canvas><canvas id="cBef" class="top"></canvas><span class="lb" style="left:6px">고치기 전</span><span class="lb" id="cAftLb" style="right:6px">고친 후</span><div class="ln" id="cLine"></div></div>
  <div class="sl"><div><span>전후 비교 (선 위치)</span></div><input type="range" id="cSplit" min="0" max="100" value="50"></div>
- <details class="cfold" id="cD3" open><summary><span class="cs" style="font-size:16px">실물 사진 · 누른 곳 목록</span><span class="fs" id="cS3"></span></summary>
+ <details class="cfold" id="cD3" open><summary><span class="cs" style="font-size:16px">누른 곳 목록</span><span class="fs" id="cS3"></span></summary>
  <div id="cRefWrap"><div class="ch">실물 사진 (같은 곳을 누르세요)</div><div class="cv" id="cRefBox"><canvas id="cRef"></canvas></div></div>
  <div id="cPts"></div>
  </details>
@@ -621,8 +621,8 @@ $('exRow').addEventListener('click',e=>{const d=e.target.closest('.dt');if(d&&d.
 /* ───── 4. 사진 색 맞추기 ─────
    찍은 사진에서 몇 곳을 누르고, 실물 기준(실물 사진·회색 카드·색 직접)에서 같은 곳의 색을 정하면
    빨강·초록·파랑 세기를 계산해 맞춥니다. 원본은 그대로 두고 고친 사진을 따로 만듭니다. */
-const C={file:null,key:'',mode:'ref',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{a:100,t:0,m:0,b:0,k:0,w:0,s:0},gain:[1,1,1],gl:false,hsl:null,xmp:null,wbK:null,wbT:0};
-const SL=[['a','실물 기준 반영 세기 (0 = 반영 안 함)',0,100,100],['t','색온도 (노랑 ↔ 파랑)',-100,100],['m','초록 ↔ 자주',-100,100],['b','밝기 (노출)',-100,100],['k','검정계열 (어두운 부분)',-100,100],['w','흰색 계열 (밝은 끝)',-100,100],['s','채도 (색 진하기)']];
+const C={file:null,key:'',mode:'gray',refImg:null,refFile:null,col:'#b8855c',pts:[],wait:null,bef:null,ref:null,sl:{a:100,t:0,m:0,b:0,k:0,w:0,s:0},gain:[1,1,1],gl:false,hsl:null,xmp:null,wbK:null,wbT:0};
+const SL=[ /* 반영 세기·색온도·초록↔자주 막대는 뺌 (온도·색조는 위 숫자칸에서) */['b','밝기 (노출)',-100,100],['k','검정계열 (어두운 부분)',-100,100],['w','흰색 계열 (밝은 끝)',-100,100],['s','채도 (색 진하기)']];
 /* 반사광 없애기: 색감(색 비율)은 그대로 두고, 주변 나무보다 확실히 밝은 반사 부분만 밝기를 낮춤.
    방석처럼 어둡고 색이 없는 곳과 투명 배경은 건드리지 않음. 넓게 번진 반사도 판 전체 밝기에 맞춰 고르게 낮춤. */
 function boxBlur(a,w,h,r){const t=new Float32Array(a.length);for(let pass=0;pass<3;pass++){
@@ -767,15 +767,14 @@ $('cRefBox').addEventListener('click',e=>{if(!C.ref||!C.wait)return;const [x,y]=
 $('cPts').addEventListener('click',e=>{const d=e.target.dataset.del;if(d==null)return;const p=C.pts[+d];if(C.wait===p)C.wait=null;C.pts.splice(+d,1);solve();render();});
 $('cMode').addEventListener('click',e=>{const m=e.target.dataset.m;if(!m||m===C.mode)return;C.mode=m;C.pts=[];C.wait=null;C.autoGain=null;drawMode();drawRef();});
 $('cSplit').addEventListener('input',split);
-$('cSl').innerHTML=SL.map(([k,n,lo=-50,hi=50,df=0])=>`<div class="sl"><div><span>${n}</span><b id="cV_${k}">${df}</b></div><input type="range" min="${lo}" max="${hi}" value="${df}" data-k="${k}" data-df="${df}"></div>${k==='m'?'<div class="rw"><button type="button" id="cNoGreen">초록기 자동 빼기</button></div><div class="ch">실물 사진이 형광등·LED 아래에서 찍혀 초록빛이 섞였을 때 누르세요.</div>':''}`).join('')
+$('cSl').innerHTML=SL.map(([k,n,lo=-50,hi=50,df=0])=>`<div class="sl"><div><span>${n}</span><b id="cV_${k}">${df}</b></div><input type="range" min="${lo}" max="${hi}" value="${df}" data-k="${k}" data-df="${df}"></div>`).join('')
  +'<div class="ch" style="margin-top:14px;font-weight:700;color:var(--ink)">반사광</div><div class="rw"><button type="button" id="cAutoH">반사광 없애기</button></div><div class="ch">의자 표면에 하얗게 번진 반사만 낮춥니다. 색은 바뀌지 않습니다. 한 번 더 누르면 꺼집니다.</div>';
 function drawGl(){const b=$('cAutoH');b.textContent=C.gl?'✓ 반사광 없애기 (켜짐)':'반사광 없애기';b.classList.toggle('on',C.gl);}
 $('cAutoH').onclick=()=>{C.gl=!C.gl;drawGl();render();toast(C.gl?'반사광을 줄였습니다':'반사광 없애기를 껐습니다');};
 $('cSl').addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;C.sl[k]=+e.target.value;syncNum();$('cV_'+k).textContent=(k!=='a'&&C.sl[k]>0?'+':'')+C.sl[k];render();});
-function setSl(k,v){C.sl[k]=v;const el=document.querySelector(`#cSl input[data-k="${k}"]`);el.value=v;$('cV_'+k).textContent=(k!=='a'&&v>0?'+':'')+v;syncNum();}
+function setSl(k,v){C.sl[k]=v;const el=document.querySelector(`#cSl input[data-k="${k}"]`);if(el){el.value=v;$('cV_'+k).textContent=(v>0?'+':'')+v;}syncNum();}
 /* 초록기 빼기: 지금 결과에서 초록 배율이 빨강·파랑 평균보다 큰 만큼 자주 쪽으로 되돌림 */
-$('cNoGreen').onclick=()=>{setSl('m',0);const [r,g,b]=mults(),x=Math.log2(g/Math.sqrt(r*b))*100;const v=Math.max(-100,Math.min(100,Math.round(x)));
- setSl('m',v);render();toast(v>0?`초록기를 ${v}만큼 뺐습니다`:'초록기가 거의 없습니다');};
+/* 초록기 자동 빼기 버튼은 뺌 */
 async function fullFix(f){ /* 원본 크기 그대로 고쳐서 JPEG로 (폰 메모리 한도 1,600만 화소) */
  const b=await createImageBitmap(f);const sc=Math.min(1,Math.sqrt(16e6/(b.width*b.height)));
  const cv=document.createElement('canvas');cv.width=Math.round(b.width*sc);cv.height=Math.round(b.height*sc);const ctx=cv.getContext('2d');ctx.drawImage(b,0,0,cv.width,cv.height);b.close&&b.close();
