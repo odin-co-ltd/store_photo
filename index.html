@@ -360,7 +360,9 @@ DIRS.forEach(([nm,yw,el],i)=>{
  const inp=t.querySelector('.cam'),gal=t.querySelector('.gal'),ask=()=>openPick(nm,()=>inp.click(),()=>gal.click());
  t.addEventListener('click',e=>{if(e.target===inp||e.target===gal||e.target===sv)return;if(t.dataset.big)openView(t.dataset.big,t.dataset.small,nm,ask,nm);else ask();});
  gal.addEventListener('change',()=>{const f=gal.files[0];gal.value='';if(!f)return;
-  if(isDng(f)){RAWS[nm]=new File([f],f.name,{type:'image/x-adobe-dng'});SKIP.delete(nm);drawRaw();drawSel();upd();toast(`${nm}: RAW ${(f.size/1048576).toFixed(1)}MB를 붙였습니다 (RAW는 미리보기가 안 됩니다)`);return;}
+  if(isDng(f)){const dn=new File([f],f.name,{type:'image/x-adobe-dng'});RAWS[nm]=dn;SKIP.delete(nm);drawRaw();drawSel();upd();
+   if(shots[nm]){toast(`${nm}: RAW ${(f.size/1048576).toFixed(1)}MB를 붙였습니다`);return;}
+   toast(`⏳ ${nm}: RAW에서 JPG를 만드는 중…`);dngToJpg(dn).then(j=>{setShot(j);toast(`✅ ${nm}: RAW에서 JPG를 만들었습니다 (저장 때 JPG·DNG 함께 올라감)`);}).catch(e=>toast(`❌ ${nm}: RAW를 열지 못했습니다 (${e.message})`));return;}
   setShot(f);});
  inp.addEventListener('change',()=>{const f=inp.files[0];inp.value='';if(!f)return;setShot(f);});
  function setShot(f){
@@ -547,7 +549,7 @@ async function check(opt){
   if(r.folders)syncTree(r,path);
   /* 📍 지금 연 폴더 = 사진 저장 폴더 (맨 위 269 폴더는 저장 폴더가 아님) */
   if(path.length>1)setTarget({id:path[path.length-1].id,path:path.map(p=>p.name)});else setTarget(null);
-  const IMG=/\.(jpe?g|png|heic|heif|webp|gif)$/i;
+  const IMG=/\.(jpe?g|png|heic|heif|webp|gif|dng)$/i;const NEEDJPG=[];
   if(!r.folders){
    out.innerHTML='<div class="cres" style="color:var(--warn)">⚠ 앱스크립트가 예전 버전이라 안쪽 폴더를 보여 줄 수 없습니다. 최신 상품촬영_Code.gs를 붙여 넣고 "배포 관리 → 연필 → 새 버전 → 배포"를 해 주세요.</div>';
    return;
@@ -565,7 +567,10 @@ async function check(opt){
   const thumbOf=f=>f.thumb||(f.id?`https://drive.google.com/thumbnail?id=${f.id}&sz=w400`:'');
   DIRS.forEach(([nm],i)=>{const t=TILES[i];if(shots[nm])return;
    const k=key(nm),ms=names.filter(n=>key(n)===k).map(n=>fileBy[n]);
-   const f=ms.slice().reverse().find(f=>thumbOf(f))||ms[ms.length-1];
+   const isD=x=>/\.dng$/i.test(x.name),nd=ms.filter(x=>!isD(x)),dg=ms.find(isD);   /* JPG 등 일반 사진을 먼저, DNG는 따로 기억 */
+   const f=(nd.slice().reverse().find(f=>thumbOf(f))||nd[nd.length-1])||ms[ms.length-1];
+   t.dataset.dngid=dg?dg.id:'';t.dataset.dngname=dg?dg.name:'';
+   if(f&&isD(f))NEEDJPG.push({nm,id:f.id,name:f.name});
    const pic=t.querySelector('.pic');pic.innerHTML='';const old=t.querySelector('.src');if(old)old.remove();
    if(!f){t.classList.remove('done');delete t.dataset.big;delete t.dataset.fid;t.querySelector('.retake').hidden=true;const cb1=t.querySelector('.cb');if(cb1)cb1.remove();return;}
    t.dataset.fid=f.id||'';t.dataset.fname=f.name;
@@ -576,6 +581,7 @@ async function check(opt){
    t.insertAdjacentHTML('beforeend','<span class="src">드라이브</span>');});
   if(!r.version)out.dataset.old='1';
   setTimeout(refreshThumbs,0);
+  if(NEEDJPG.length&&r.folderId)setTimeout(()=>makeDriveJpgs(NEEDJPG,r.folderId),300);
   const dets=names.filter(n=>!used.has(n)&&key(n).startsWith('디테일'));dets.forEach(n=>used.add(n));
   DRIVE_DETS=dets.map(d=>{const f=fileBy[d];return {...f,thumb:thumbOf(f)};});drawDet();
   const miss=DIRS.filter((_,i)=>!hit[i]).map(d=>d[0]),other=names.filter(n=>!used.has(n));
@@ -654,7 +660,10 @@ const dE=(a,b)=>{const p=lab(...a),q=lab(...b);return Math.hypot(p[0]-q[0],p[1]-
 const hex=c=>'#'+c.map(v=>Math.round(v).toString(16).padStart(2,'0')).join('');
 const unhex=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 function photoList(){const L=[];
- DIRS.forEach(([nm],i)=>{const t=TILES[i];if(shots[nm])L.push({key:nm,f:shots[nm]});else if(t.dataset.fid)L.push({key:nm,id:t.dataset.fid,name:t.dataset.fname,thumb:t.dataset.small||t.dataset.big,f:DFILES[t.dataset.fid]||null,drive:1});});
+ DIRS.forEach(([nm],i)=>{const t=TILES[i];
+  if(shots[nm])L.push({key:nm,f:shots[nm],dng:RAWS[nm]?{f:RAWS[nm]}:null});
+  else if(t.dataset.fid){const own=/\.dng$/i.test(t.dataset.fname||'');L.push({key:nm,id:t.dataset.fid,name:t.dataset.fname,thumb:t.dataset.small||t.dataset.big,f:DFILES[t.dataset.fid]||null,drive:1,
+   dng:own?{id:t.dataset.fid,name:t.dataset.fname}:(t.dataset.dngid?{id:t.dataset.dngid,name:t.dataset.dngname}:(RAWS[nm]?{f:RAWS[nm]}:null))});}});
  DRIVE_DETS.forEach(d=>{if(d.id)L.push({key:d.name.replace(/\.[^.]+$/,''),id:d.id,name:d.name,thumb:d.thumb,f:DFILES[d.id]||null,drive:1});});
  extras.forEach((f,i)=>L.push({key:'디테일'+(DRIVE_DETS.length+i+1),f}));return L;}
 /* 드라이브 사진 원본을 받아 옴 (한 번 받으면 기억) */
@@ -722,13 +731,20 @@ function drawMode(){
  if(C.mode==='col'){const set=v=>{if(/^#[0-9a-f]{6}$/i.test(v)){C.col=v.toLowerCase();$('cCol').value=C.col;$('cHex').value=C.col;solve();render();}};$('cCol').oninput=e=>set(e.target.value);$('cHex').oninput=e=>set(e.target.value.trim());}
  solve();render();}
 function drawRef(){const R=$('cRef');if(!C.ref){R.width=R.height=0;return;}R.width=C.ref.width;R.height=C.ref.height;R.getContext('2d').drawImage(C.ref,0,0);drawPts();}
-function drawPick(){const L=photoList();$('cPick').innerHTML=L.map(o=>{const src=o.f?URL.createObjectURL(CORR.get(o.f)||o.f):(o.thumb||'');return `<button type="button" data-k="${esc(o.key)}" class="${o.key===C.key?'on':''}">${src?`<img src="${src}" alt="">`:'<div style="aspect-ratio:1">사진</div>'}${esc(o.key)}${o.drive?'<br><span style="color:var(--ok)">드라이브</span>':''}${o.f&&CORR.has(o.f)?'<br><span style="color:#6a3fb5">색보정</span>':''}</button>`;}).join('');}
+function drawPick(){const L=photoList();$('cPick').innerHTML=L.map(o=>{const src=o.f?URL.createObjectURL(CORR.get(o.f)||o.f):(o.thumb||'');return `<button type="button" data-k="${esc(o.key)}" class="${o.key===C.key?'on':''}">${src?`<img src="${src}" alt="">`:'<div style="aspect-ratio:1">사진</div>'}${esc(o.key)}${o.drive?'<br><span style="color:var(--ok)">드라이브</span>':''}${o.dng?'<br><span style="color:#9a6b00">RAW</span>':''}${o.f&&CORR.has(o.f)?'<br><span style="color:#6a3fb5">색보정</span>':''}</button>`;}).join('');}
 /* 사진을 못 열면 화면 위 상태 칸에 이유를 크게 보여 줌 (전에는 맨 아래에만 떠서 아무 반응이 없는 것처럼 보였음) */
 function photoState(msg,bad){const st=$('cState');st.style.background=bad?'#fdecea':'#eef3fb';st.style.color=bad?'#b3261e':'#1f4f99';st.textContent=msg;}
 function clearShot(){C.bef=null;SRC=null;['cAft','cBef'].forEach(id=>{const c=$(id);c.width=c.height=0;});$('cShotBox').querySelectorAll('.mk').forEach(e=>e.remove());}
 async function pickPhoto(key){const o=photoList().find(o=>o.key===key);if(!o)return;C.key=key;drawPick();clearShot();
  const nm=(o.name||(o.f&&o.f.name)||'');
- if(/\.dng$/i.test(nm)||(o.f&&/dng/i.test(o.f.type))){photoState(`❌ 「${key}」은(는) RAW(DNG) 파일이라 색 맞추기에서 열 수 없습니다. 같은 사진의 JPG를 2번 칸에 넣어 주세요.`,true);return;}
+ C.dng=null;
+ if(o.dng){photoState(`⏳ 「${key}」 RAW(DNG)를 현상하는 중… (처음 한 번은 RAW 엔진을 받느라 조금 더 걸립니다)`);$('cMsg').textContent='⏳ RAW 현상 중…';
+  try{const dn=await getDng(o);const cv=await decodeDng(dn,true);if(C.key!==key)return;
+   C.dng=dn;C.file=/\.dng$/i.test(nm)?dn:(o.f||(o.id?await getFile(o).catch(()=>dn):dn));
+   C.bef=shrink(cv,1000);SRC=C.bef.getContext('2d').getImageData(0,0,C.bef.width,C.bef.height);$('cMsg').textContent='';drawPick();render();
+   toast('RAW(DNG)로 맞춥니다. 적용하면 DNG에서 바로 "_색보정.png"를 만듭니다');return;}
+  catch(e){if(/\.dng$/i.test(nm)){C.file=null;clearShot();photoState(`❌ 「${key}」 RAW를 열지 못했습니다: ${e.message}`,true);$('cMsg').textContent='';return;}
+   toast('⚠ RAW를 열지 못해 JPG로 맞춥니다: '+e.message);}}
  const wait=o.drive&&!o.f?'⏳ 드라이브에서 사진을 받아 오는 중…':'⏳ 사진을 불러오는 중…';$('cMsg').textContent=wait;photoState(wait);
  try{C.file=await getFile(o);if(C.key!==key)return;drawPick();
   C.bef=await loadImg(C.file,1000);SRC=C.bef.getContext('2d').getImageData(0,0,C.bef.width,C.bef.height);}
@@ -767,8 +783,9 @@ async function fullFix(f){ /* 원본 크기 그대로 고쳐서 JPEG로 (폰 메
  return new File([bl],(f.name||'photo').replace(/\.[^.]+$/,'')+'_색보정.'+(clear?'png':'jpg'),{type:mime});}
 $('cApply').onclick=async()=>{if(!C.file)return;const all=document.querySelector('input[name=cTo]:checked').value==='all';
  const L=all?photoList():photoList().filter(o=>o.key===C.key);let k=0;
- for(const o of L){$('cMsg').textContent=`⏳ 색 맞추는 중 ${++k} / ${L.length} : ${o.key}`;try{const f=await getFile(o);CORR.set(f,await fullFix(f));}catch(e){$('cMsg').textContent='❌ '+o.key+': '+e.message;return;}}
- refreshThumbs();$('cMsg').textContent=`✅ ${L.length}장 색을 맞췄습니다. 저장할 때 "_색보정" 이름으로 함께 올라갑니다.`;};
+ for(const o of L){$('cMsg').textContent=`⏳ 색 맞추는 중 ${++k} / ${L.length} : ${o.key}`;try{const f=await getFile(o);const dn=o.dng?await getDng(o).catch(()=>null):null;
+   CORR.set(f,dn?await fullFixDng(dn,o.name||(o.f&&o.f.name)||fileName(DIRS.findIndex(d=>d[0]===o.key))||o.key):await fullFix(f));}catch(e){$('cMsg').textContent='❌ '+o.key+': '+e.message;return;}}
+ refreshThumbs();const nD=L.filter(o=>o.dng).length;$('cMsg').textContent=`✅ ${L.length}장 색을 맞췄습니다${nD?` (그중 ${nD}장은 RAW(DNG)에서 바로 PNG로)`:''}. 저장할 때 "_색보정" 이름으로 함께 올라갑니다.`;};
 $('cUndo').onclick=()=>{const all=document.querySelector('input[name=cTo]:checked').value==='all';
  (all?photoList():photoList().filter(o=>o.key===C.key)).forEach(o=>{if(o.f)CORR.delete(o.f);});
  C.pts=[];C.wait=null;C.sl={a:100,t:0,m:0,b:0,k:0,s:0};C.gl=false;C.hsl=null;C.xmp=null;drawXmp();drawGl();document.querySelectorAll('#cSl input').forEach(i=>{i.value=i.dataset.df;$('cV_'+i.dataset.k).textContent=i.dataset.df;});syncNum();solve();render();refreshThumbs();$('cMsg').textContent='원래 사진으로 되돌렸습니다.';};
@@ -972,6 +989,45 @@ $('xIn').onchange=async()=>{const f=$('xIn').files[0];$('xIn').value='';if(!f)re
 $('xLib').onchange=e=>{const n=e.target.value;if(!n)return;const v=xLib().files[n];if(v)xApply(n,v);};
 $('xOff').onclick=()=>{C.hsl=null;C.xmp=null;['t','m','b','k'].forEach(k=>setSl(k,0));drawXmp();render();toast('XMP 보정값을 뺐습니다');};
 document.querySelectorAll('.xnum input').forEach(inp=>inp.addEventListener('change',()=>{const k=inp.dataset.k,x=parseFloat(inp.value)||0;setSl(k,clamp(k==='b'?x*50:x,-100,100));render();}));
+/* ───── RAW(DNG) 엔진 ─────
+   LibRaw(RAW 현상 프로그램)를 웹용으로 바꾼 부품을 처음 쓸 때 한 번만 받아 옵니다(약 1.5MB).
+   1) DNG만 있고 JPG가 없으면 → DNG를 현상해 JPG를 만들어 드라이브(같은 폴더)에 저장, 화면·썸네일용으로 씀
+   2) 4번 색 맞추기 → DNG를 현상한 그림으로 맞추고, 적용하면 DNG 원본에서 바로 "_색보정.png"를 만듦 */
+const LR_BASE=new URLSearchParams(location.search).get('lr')||'https://cdn.jsdelivr.net/npm/libraw-wasm@1.6.0/dist/';
+let LRW=null,LRid=0;const LRP=new Map();let LRQ=Promise.resolve();
+function lrWorker(){if(LRW)return LRW;
+ const blob=new Blob([`import '${LR_BASE}worker.js';`],{type:'text/javascript'});
+ LRW=new Worker(URL.createObjectURL(blob),{type:'module'});
+ LRW.onmessage=({data:e})=>{const t=LRP.get(e&&e.id);if(t){LRP.delete(e.id);e.error?t.no(new Error(e.error)):t.ok(e.out);}};
+ LRW.onerror=()=>{LRP.forEach(t=>t.no(new Error('RAW 엔진을 불러오지 못했습니다 (인터넷 연결 확인)')));LRP.clear();try{LRW.terminate();}catch(x){}LRW=null;};
+ return LRW;}
+function lrRun(fn,...args){return new Promise((ok,no)=>{const id=LRid++;LRP.set(id,{ok,no});lrWorker().postMessage({id,fn,args},args.filter(a=>a instanceof Uint8Array).map(a=>a.buffer));});}
+/* DNG → 캔버스 (half=true면 가로세로 절반, 빠름). 1,600만 화소가 넘으면 폰 메모리 때문에 자동으로 절반 */
+function decodeDng(file,half){const job=async()=>{
+  const set=h=>({useCameraWb:true,outputBps:8,halfSize:h,highlight:2,userQual:h?0:3});
+  await lrRun('open',new Uint8Array(await file.arrayBuffer()),set(!!half));
+  if(!half){const m=await lrRun('metadata',false);if(m&&m.width*m.height>16e6){await lrRun('open',new Uint8Array(await file.arrayBuffer()),set(true));}}
+  const d=await lrRun('imageData');if(!d||!d.data||!d.width)throw new Error('RAW를 풀지 못했습니다 (지원하지 않는 압축 방식일 수 있음)');
+  const cv=document.createElement('canvas');cv.width=d.width;cv.height=d.height;const ctx=cv.getContext('2d'),im=ctx.createImageData(d.width,d.height),s=d.data,o=im.data,c=d.colors||3;
+  for(let i=0,j=0;i<o.length;i+=4,j+=c){o[i]=s[j];o[i+1]=s[j+1];o[i+2]=s[j+2];o[i+3]=255;}
+  ctx.putImageData(im,0,0);return cv;};
+ const r=LRQ.then(job,job);LRQ=r.catch(()=>{});return r;}
+const baseName=n=>String(n||'photo').replace(/\.[^.]+$/,'');
+async function dngToJpg(file){const cv=await decodeDng(file,false);const bl=await new Promise(ok=>cv.toBlob(ok,'image/jpeg',0.92));cv.width=cv.height=0;return new File([bl],baseName(file.name)+'.jpg',{type:'image/jpeg'});}
+function shrink(cv,max){const sc=Math.min(1,max/Math.max(cv.width,cv.height));if(sc===1)return cv;const o=document.createElement('canvas');o.width=Math.round(cv.width*sc);o.height=Math.round(cv.height*sc);o.getContext('2d').drawImage(cv,0,0,o.width,o.height);return o;}
+async function getDng(o){if(!o.dng)return null;if(o.dng.f)return o.dng.f;const f=await getFile({id:o.dng.id,name:o.dng.name});return new File([f],o.dng.name||f.name,{type:'image/x-adobe-dng'});}
+/* 색 맞추기 최종: DNG 원본을 현상 → 보정 → PNG */
+async function fullFixDng(dng,outBase){const cv=await decodeDng(dng,false);const ctx=cv.getContext('2d'),d=ctx.getImageData(0,0,cv.width,cv.height);
+ applyTo(d,d);if(C.gl)deglare(d);ctx.putImageData(d,0,0);const bl=await new Promise(ok=>cv.toBlob(ok,'image/png'));cv.width=cv.height=0;
+ return new File([bl],baseName(outBase)+'_색보정.png',{type:'image/png'});}
+/* 드라이브에 DNG만 있는 방향: JPG를 만들어 같은 폴더에 저장 (원본 DNG는 그대로) */
+const MADEJPG=new Set();
+async function makeDriveJpgs(list,folderId){const todo=list.filter(x=>!MADEJPG.has(x.id));if(!todo.length)return;let k=0,ok=0;
+ for(const x of todo){MADEJPG.add(x.id);toast(`⏳ RAW→JPG 만드는 중 ${++k}/${todo.length}: ${x.nm}`);
+  try{const f=await getFile({id:x.id,name:x.name});const jpg=await dngToJpg(new File([f],x.name,{type:'image/x-adobe-dng'}));
+   await call({action:'upload',product:$('pname').value.trim()||'상품',intoFolderId:folderId,parentId:'',name:jpg.name,mime:'image/jpeg',data:await b64(jpg)});ok++;}
+  catch(e){toast(`❌ ${x.nm}: JPG를 못 만들었습니다 (${e.message})`);}}
+ if(ok){toast(`✅ RAW에서 JPG ${ok}장을 만들어 드라이브에 저장했습니다`);check({folderId});}}
 </script>
 </body>
 </html>
