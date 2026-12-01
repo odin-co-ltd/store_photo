@@ -310,6 +310,9 @@ details.cfold .fs{flex:1;font-size:13px;color:var(--sub);text-align:right}
  <div class="rw"><label><input type="radio" name="cTo" value="one" checked> 이 사진만</label><label><input type="radio" name="cTo" value="all"> 2·3번 사진 모두</label></div>
  <div class="ch">"2·3번 사진 모두"는 같은 조명에서 찍은 사진에만 쓰세요.</div>
  <div class="rw"><button type="button" id="cUndo">원래대로</button><button type="button" class="go" id="cApply">적용하기</button></div>
+ <div class="ch" style="margin-top:12px;font-weight:700;color:var(--ink)">이 사진만 따로 저장 (7번 저장을 기다리지 않음)</div>
+ <div class="rw"><button type="button" id="cDown">📥 이 기기에 내려받기</button><button type="button" id="cDrive">☁ 드라이브에 바로 저장</button></div>
+ <div class="ch">지금 고른 사진의 색보정 결과를 저장합니다. 아직 적용하지 않았으면 지금 값으로 먼저 적용합니다. 드라이브에 바로 저장한 사진은 7번 저장 때 다시 올리지 않습니다.</div>
  <div class="ch">저장할 때 원본은 그대로 두고, 고친 사진은 이름 끝에 "_색보정"을 붙여 따로 올립니다. 드라이브 사진은 원본을 건드리지 않고 "_색보정" 사진만 새로 올립니다.</div>
  <div class="msg" id="cMsg"></div>
 </div></div>
@@ -463,6 +466,7 @@ $('save').onclick=async()=>{
  driveCorr().forEach(o=>jobs.push({f:CORR.get(DFILES[o.id]),name:o.name.replace(/\.[^.]+$/,'')+'_색보정',dc:o.id}));
  extras.forEach((f,i)=>{jobs.push({f,name:'디테일'+(DRIVE_DETS.length+i+1),ex:true});if(CORR.has(f))jobs.push({f:CORR.get(f),name:'디테일'+(DRIVE_DETS.length+i+1)+'_색보정',exc:f});if(NUKKI.has(f))jobs.push({f:NUKKI.get(f),name:'디테일'+(DRIVE_DETS.length+i+1)+'_누끼',exc:f});});
  if(!TARGET){$('fb').scrollIntoView({block:'center'});$('msg').textContent='아래 [폴더 선택창]에서 사진을 넣을 폴더를 먼저 열어 주세요 (📍 표시된 폴더에 저장됩니다).';return;}
+ for(let q=jobs.length-1;q>=0;q--)if(SAVEDC.has(jobs[q].f))jobs.splice(q,1);   /* 색 맞추기에서 이미 드라이브에 바로 저장한 사진은 빼기 */
  const tg={into:TARGET.id},okEx=new Set();
  busy=true;$('save').disabled=true;let done=0,fail=[],folderUrl='',savedId='';
  for(const jb of jobs){
@@ -1086,6 +1090,24 @@ async function redevelop(){const my=++RDV;syncNum();
   if(C.pts.length){C.pts.forEach(p=>{p.s=sample(C.bef,Math.round(p.x*C.bef.width),Math.round(p.y*C.bef.height))||p.s;});solve();}
   render();toast(C.wbK?`RAW를 ${C.wbK}K·색조 ${C.wbT}로 현상했습니다 (촬영 때 약 ${I.asK}K)`:`RAW를 촬영 때 값(약 ${I.asK}K)으로 되돌렸습니다`);}
  catch(e){photoState('❌ RAW 다시 현상 실패: '+e.message,true);}}
+
+/* ───── 색 맞추기: 지금 사진만 따로 저장 ───── */
+const SAVEDC=new WeakSet();
+function corrName(o){const di=DIRS.findIndex(d=>d[0]===o.key);
+ const base=o.drive&&o.name?baseName(o.name):(di>=0&&shots[o.key]?fileName(di):o.key);return base+'_색보정';}
+async function curCorr(){const o=photoList().find(x=>x.key===C.key);if(!o||!C.file){toast('먼저 1번에서 사진을 골라 주세요');return null;}
+ const f=await getFile(o);
+ if(!CORR.has(f)){$('cMsg').textContent=`⏳ ${o.key} 색 맞추는 중…`;const dn=o.dng?await getDng(o).catch(()=>null):null;
+  CORR.set(f,dn?await fullFixDng(dn,corrName(o)):await fullFix(f));refreshThumbs();}
+ return {o,f,c:CORR.get(f)};}
+$('cDown').onclick=async()=>{try{const r=await curCorr();if(!r)return;const ext=(r.c.name.match(/\.(\w+)$/)||[,'jpg'])[1];
+  const a=document.createElement('a');a.href=URL.createObjectURL(r.c);a.download=corrName(r.o)+'.'+ext;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},4000);
+  $('cMsg').textContent=`✅ ${a.download}을(를) 이 기기에 내려받았습니다.`;}catch(e){$('cMsg').textContent='❌ '+e.message;}};
+$('cDrive').onclick=async()=>{if(!TARGET){toast('[폴더 선택창]에서 저장할 폴더를 먼저 열어 주세요');return;}
+ try{const r=await curCorr();if(!r)return;const ext=(r.c.name.match(/\.(\w+)$/)||[,'jpg'])[1];$('cMsg').textContent='⏳ 드라이브에 저장하는 중…';
+  const res=await call({action:'upload',product:$('pname').value.trim()||'상품',intoFolderId:TARGET.id,parentId:'',name:corrName(r.o)+'.'+ext,mime:r.c.type||'image/png',data:await b64(r.c)});
+  SAVEDC.add(r.c);upd();$('cMsg').textContent=`✅ 📍 "${TARGET.path[TARGET.path.length-1]}" 폴더에 ${res.name||corrName(r.o)+'.'+ext}(으)로 저장했습니다.`;}
+ catch(e){$('cMsg').textContent='❌ '+e.message;}};
 </script>
 </body>
 </html>
